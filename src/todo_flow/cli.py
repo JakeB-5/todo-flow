@@ -1,611 +1,523 @@
+"""Command-line interface for TODO Flow V2."""
+
 import argparse
 import json
-import re
-import sys
 from pathlib import Path
+import sys
 
-from .adapters import command
-from .engine import Engine
-from .language import LANGUAGES, select_language
-from .release import VERSION, CONTRACTS, check_config, project_compatibility
-from .maintenance import runtime_guard
-from .store import Conflict, Store, encode, fingerprint
-
-
-def initialize(args):
-    repo = Path(args.repo).resolve()
-    command(["git", "rev-parse", "--verify", "HEAD"], repo)
-    if args.github and not re.fullmatch(r"[\w.-]+/[\w.-]+", args.github):
-        raise ValueError("github must be owner/repository")
-    verify = json.loads(args.verify)
-    if not isinstance(verify, list) or not verify or not all(isinstance(x, str) for x in verify):
-        raise ValueError("--verify must be a nonempty JSON argv array")
-    if args.endpoint == "land" and not args.allow_land:
-        raise ValueError("land endpoint requires --allow-land")
-    writable = args.write or ["*.py", "tests/*.py"]
-    config = {
-        "repo": str(repo),
-        "github": args.github,
-        "base": args.base,
-        "verify": verify,
-        "worker": {"type": "command", "argv": json.loads(args.worker_command)}
-        if args.worker_command
-        else {"type": args.worker, "model": args.model},
-        "writable_patterns": writable,
-        "context_patterns": args.context or writable + ["README.md"],
-        "endpoint": args.endpoint,
-        "allow_land": args.allow_land,
-        "worker_timeout": args.worker_timeout,
-        "verify_timeout": args.verify_timeout,
-        "language": select_language(args.language, interactive=sys.stdin.isatty()),
-        "schema_version": 1,
-        "worker_protocol": 2,
-        "worker_launcher": args.launcher,
-        "cleanup_on_complete": not args.no_auto_cleanup,
-        "created_by": VERSION,
-        "min_engine_version": "0.0.2",
-    }
-    if args.verify_identity is not None:
-        config["verify_identity"] = json.loads(args.verify_identity)
-    if args.verify_preflight is not None:
-        config["verify_preflight"] = json.loads(args.verify_preflight)
-    if args.verify_related is not None:
-        config["verify_related"] = json.loads(args.verify_related)
-    if args.verify_concurrency is not None:
-        config["verify_concurrency"] = args.verify_concurrency
-    check_config(config)
-    store = Store(args.state or repo / "todo")
-    store.configure(config)
-    print(encode({"state": str(store.path), "config": config}))
+from . import (
+    documents,
+    driver,
+    evidence,
+    git_ops,
+    picks,
+    providers,
+    skills_mgr,
+    state_machine,
+    triage,
+    upgrade,
+    web,
+    worktrees,
+)
+from .language import select_language
+from .release import CONTRACTS, VERSION, CompatibilityError, project_compatibility
+from .store import Conflict, Store
 
 
-def parser():
-    p = argparse.ArgumentParser(prog="todo-flow")
-    p.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
-    p.add_argument("--state", help="Project state directory (default: todo)")
-    sub = p.add_subparsers(dest="command", required=True)
-    stop = sub.add_parser("worker-stop", help="Read process and proposal evidence for one attempt")
-    stop.add_argument("track")
-    stop.add_argument("attempt")
-    i = sub.add_parser("init")
-    i.add_argument("--repo", required=True)
-    i.add_argument("--github")
-    i.add_argument("--base", default="main")
-    i.add_argument("--verify", required=True, help="JSON command argv, never a shell string")
-    i.add_argument(
-        "--verify-preflight",
-        help="Optional JSON array of argv arrays, run in order before the full verifier",
-    )
-    i.add_argument(
-        "--verify-related",
-        help="Optional JSON array of argv arrays for intermediate changes only",
-    )
-    i.add_argument(
-        "--verify-identity",
-        help="JSON declaration with version=1, files, environment variable names, and nonce",
-    )
-    i.add_argument("--write", action="append")
-    i.add_argument(
-        "--context", action="append", help="Suggested file patterns for worker exploration"
-    )
-    i.add_argument("--model", default=None)
-    i.add_argument(
-        "--no-auto-cleanup", action="store_true", help="Keep completed run resources for inspection"
-    )
-    launcher_modes = ["auto", "headless", "orca", "tmux", "terminal"]
-    i.add_argument(
-        "--launcher",
-        choices=launcher_modes,
-        default="auto",
-        help="Prefer visible workers when available (default: auto)",
-    )
-    i.add_argument("--worker", choices=["claude", "codex"], default="claude")
-    i.add_argument(
-        "--worker-command", help="Trusted adapter argv JSON; stdin context, stdout result JSON"
-    )
-    i.add_argument("--endpoint", choices=["review", "land"], default="review")
-    i.add_argument("--allow-land", action="store_true")
-    i.add_argument(
-        "--worker-timeout",
-        type=int,
+def _parse_json_arg(raw: str, label: str):
+    try:
+        return json.loads(raw)
+    except ValueError as error:
+        raise ValueError(f"Invalid JSON for {label}: {error}") from error
+
+
+def _load_json_input(file_path: str | None, use_stdin: bool) -> dict:
+    if use_stdin:
+        return json.loads(sys.stdin.read())
+    if not file_path:
+        raise ValueError("Provide --file PATH or --stdin")
+    return json.loads(Path(file_path).read_text(encoding="utf-8"))
+
+
+def _add_trackrun_args(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("tracks", nargs="+", help="Explicitly selected track IDs")
+    parser.add_argument(
+        "--provider",
+        choices=("auto", "claude", "codex", "agy", "command"),
         default=None,
-        help="Optional worker time limit in seconds (default: no time limit)",
+        help="Coding agent provider (default: project config)",
     )
-    i.add_argument("--verify-timeout", type=int, default=180)
-    i.add_argument(
-        "--verify-concurrency",
-        type=int,
-        help="Positive verification command limit shared by drivers using this state",
+    parser.add_argument("--model", help="Optional model override")
+    parser.add_argument("--effort", help="Optional reasoning effort override")
+    parser.add_argument(
+        "--mode", help="Optional agent execution mode (e.g. agy --mode accept-edits)"
     )
-    i.add_argument(
-        "--language",
-        choices=list(LANGUAGES),
-        help="Primary language; prompts in a terminal, otherwise defaults to en",
+    parser.add_argument(
+        "--launcher",
+        choices=("auto", "orca", "git", "headless"),
+        default=None,
+        help="Worktree/session backend (default: project config)",
     )
-    r = sub.add_parser("register", help="Agent-only track registration; no dashboard authoring")
-    r.add_argument("file")
-    r.add_argument("--assets", help="Snapshot this directory as the document assets/ bundle")
-    r.add_argument("--expected-revision", type=int)
-    migration = sub.add_parser(
-        "migrate-files", help="Copy legacy SQLite state into a new filesystem store"
+    parser.add_argument(
+        "--endpoint",
+        choices=("review", "land", "done"),
+        default=None,
+        help="Target completion boundary",
     )
-    migration.add_argument("--source", required=True)
-    migration.add_argument("--target", required=True)
-    tr = sub.add_parser("trackrun", help="Request selected tracks and run replaceable workers")
-    tr.add_argument("--version", action="version", version=f"trackrun {VERSION}")
-    tr.add_argument("tracks", nargs="+")
-    tr.add_argument("--jobs", type=int, default=2)
-    tr.add_argument("--max-tasks", type=int, default=100)
-    tr.add_argument("--request-only", action="store_true")
-    tr.add_argument("--request-id")
-    tr.add_argument(
-        "--worker-attempt-limit",
-        type=int,
-        help="Persist a positive per-track request limit; omitted means unlimited",
+    parser.add_argument("--jobs", type=int, default=2, help="Max parallel tracks (default: 2)")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="Inspect next actions without launching"
     )
-    tr.add_argument(
-        "--no-auto-cleanup",
-        action="store_true",
-        help="Keep completed run resources for this driver",
+    parser.add_argument(
+        "--command-template",
+        help="JSON argv array containing '{prompt}' when using --provider command",
     )
-    tr.add_argument(
-        "--launcher", choices=launcher_modes, help="Override this driver's worker launcher"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="todo-flow",
+        description="TODO Flow V2 — Thin deterministic workflow spine for parallel coding agents",
     )
-    st = sub.add_parser("start")
-    st.add_argument("tracks", nargs="+")
-    st.add_argument("--request-id")
-    st.add_argument(
-        "--worker-attempt-limit",
-        type=int,
-        help="Persist a positive per-track request limit; omitted means unlimited",
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
+    parser.add_argument("--state", default="todo", help="Project state directory (default: todo)")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    # init
+    p_init = sub.add_parser("init", help="Initialize a TODO Flow V2 state directory")
+    p_init.add_argument("--repo", default=".", help="Git repository path")
+    p_init.add_argument("--base", default="main", help="Base branch (default: main)")
+    p_init.add_argument("--language", default=None, help="Primary language (en|ko|ja|zh-CN)")
+    p_init.add_argument(
+        "--provider",
+        choices=("auto", "claude", "codex", "agy", "command"),
+        default="auto",
+        help="Default coding agent provider",
     )
-    for execution_parser in (tr, st):
-        execution_parser.add_argument(
-            "--worker-mode",
-            choices=("auto", "codex-only", "claude-only"),
-            help="Persist this request's provider boundary; omission preserves its selection",
-        )
-        execution_parser.add_argument(
-            "--worker-roles", type=Path, help="JSON file of role -> provider/model/effort/basis"
-        )
-    for name in ["pause", "resume", "cancel"]:
-        c = sub.add_parser(name)
-        c.add_argument("track")
-    a = sub.add_parser("answer")
-    a.add_argument("decision")
-    a.add_argument("--text", required=True)
-    a.add_argument(
-        "--additional-worker-attempts",
-        type=int,
-        help="Approve a positive increment when answering a worker budget decision",
+    p_init.add_argument(
+        "--launcher",
+        choices=("auto", "orca", "git", "headless"),
+        default="auto",
+        help="Default worktree/session launcher (Orca-first when auto)",
     )
-    run = sub.add_parser("run")
-    run.add_argument("--jobs", type=int, default=2)
-    run.add_argument("--max-tasks", type=int, default=100)
-    run.add_argument("--daemon", action="store_true")
-    run.add_argument(
-        "--no-auto-cleanup",
-        action="store_true",
-        help="Keep completed run resources for this driver",
-    )
-    run.add_argument(
-        "--launcher", choices=launcher_modes, help="Override this driver's worker launcher"
-    )
-    sub.add_parser("status")
-    launch = sub.add_parser("launch-status", help="Read the latest task launcher selection")
-    launch.add_argument("task")
-    launch.add_argument("--language", choices=list(LANGUAGES), help="Default: project language")
-    sub.add_parser("picks")
-    sub.add_parser("doctor")
-    sub.add_parser("reconcile")
-    serve = sub.add_parser("serve")
-    serve.add_argument("--port", type=int, default=8765)
-    signal = sub.add_parser("signal")
-    signal.add_argument("trigger")
-    signal.add_argument("--version", required=True)
-    sub.add_parser("watches")
-    wd = sub.add_parser("watch-dispose")
-    wd.add_argument("id")
-    wd.add_argument("--status", choices=["resolved", "dismissed", "promoted"], required=True)
-    wd.add_argument("--evidence", required=True)
-    wd.add_argument("--target")
-    install = sub.add_parser("install-skills")
-    install.add_argument("--target", required=True)
-    install.add_argument(
-        "--alias",
+    p_init.add_argument(
+        "--verify",
         action="append",
-        default=[],
-        metavar="ROLE=NAME",
-        help="Use an unused entrypoint only for an occupied, unowned skill role; repeat as needed",
+        help="JSON argv array for verification (repeatable)",
     )
-    install.add_argument(
-        "--language",
-        choices=list(LANGUAGES),
-        help="Use the project language, or choose one for standalone skills",
+    p_init.add_argument("--github", help="Optional GitHub OWNER/REPO")
+    p_init.add_argument("--endpoint", choices=("review", "land", "done"), default="done")
+    p_init.add_argument("--max-review-rounds", type=int, default=3)
+    p_init.add_argument("--display-name", help="Optional dashboard project name")
+    p_init.add_argument("--demo", action="store_true", help="Mark workspace read-only demo")
+
+    # register
+    p_reg = sub.add_parser("register", help="Register or revise a track document (HTML/MD/JSON)")
+    p_reg.add_argument("file", help="Path to track document (.html, .md, or .json)")
+    p_reg.add_argument("--assets", help="Optional relative assets directory for HTML/MD docs")
+    p_reg.add_argument(
+        "--update", action="store_true", help="Create a new revision for an existing track"
     )
-    update = sub.add_parser("update-skills", help="Plan/apply a safe project skill update")
-    update.add_argument("--target", required=True)
-    update.add_argument("--dry-run", action="store_true")
-    update.add_argument(
-        "--adopt", action="store_true", help="Adopt legacy skills only when they match this bundle"
+
+    # query
+    p_q = sub.add_parser("query", help="Read-only ledger queries")
+    q_sub = p_q.add_subparsers(dest="query_kind", required=True)
+    p_ql = q_sub.add_parser("list", help="List tracks")
+    p_ql.add_argument("--status", default=None)
+    p_ql.add_argument("--group", default=None)
+    p_ql.add_argument("--active", action="store_true", help="Exclude done and cancelled tracks")
+    p_qg = q_sub.add_parser("get", help="Get track metadata and document")
+    p_qg.add_argument("track")
+    p_qd = q_sub.add_parser("decisions", help="List decisions")
+    p_qd.add_argument("--status", default="open")
+    p_qd.add_argument("--track", default=None)
+    p_qw = q_sub.add_parser("watches", help="List watches")
+    p_qw.add_argument("--status", default="open")
+    q_sub.add_parser("summary", help="Compact workspace summary")
+
+    # picks
+    p_picks = sub.add_parser("picks", help="Read-only readiness check and parallel wave planning")
+    p_picks.add_argument("--group", default=None)
+
+    # next
+    p_next = sub.add_parser("next", help="Deterministic next action for a track")
+    p_next.add_argument("--track", required=True)
+    p_next.add_argument("--endpoint", choices=("review", "land", "done"), default=None)
+
+    # prepare
+    p_prep = sub.add_parser(
+        "prepare", help="Prepare or attach a track worktree (Orca-first, git fallback)"
     )
-    restore = update.add_mutually_exclusive_group()
-    restore.add_argument("--rollback", metavar="BACKUP_ID")
-    restore.add_argument("--recover", action="store_true")
-    check = sub.add_parser("compatibility", help="Inspect engine and project format compatibility")
-    check.add_argument("--target", help="Also check this installed skill bundle")
-    diag = sub.add_parser("diagnose-versions", help="Read-only version inventory and update plan")
-    diag.add_argument("--target", help="Installed project skill directory to inspect")
-    diag.add_argument("--wheel", help="Local release wheel to evaluate; never installed")
-    diag.add_argument(
-        "--dashboard",
-        action="append",
-        default=[],
-        metavar="URL",
-        help="Loopback dashboard URL; repeat as needed",
+    p_prep.add_argument("track")
+    p_prep.add_argument("--launcher", choices=("auto", "orca", "git", "headless"), default=None)
+    p_prep.add_argument("--base-ref", default=None)
+
+    # verify
+    p_ver = sub.add_parser("verify", help="Run exact-HEAD verification or record honest omission")
+    p_ver.add_argument("track")
+    p_ver.add_argument("--cmd", action="append", help="JSON argv array (repeatable)")
+    p_ver.add_argument(
+        "--skip-reason", help="Explicit reason when no executable check is necessary"
     )
-    diag.add_argument("--json", action="store_true", help="Print the structured result")
-    upgrade = sub.add_parser(
-        "upgrade", help="Guarded uv tool update from an explicit local release wheel"
+    p_ver.add_argument(
+        "--force", action="store_true", help="Re-run even if matching receipt exists"
     )
-    choice = upgrade.add_mutually_exclusive_group(required=True)
-    choice.add_argument("--wheel")
-    choice.add_argument("--rollback", metavar="BACKUP_ID")
-    choice.add_argument("--recover", action="store_true")
-    upgrade.add_argument("--dry-run", action="store_true")
-    sub.add_parser("hooks")
-    clean = sub.add_parser("cleanup")
-    clean.add_argument("track")
-    clean.add_argument(
-        "--dry-run", action="store_true", help="Inspect owned resources without removing them"
+
+    # record-review
+    p_rev = sub.add_parser("record-review", help="Record an independent exact-HEAD review verdict")
+    p_rev.add_argument("track")
+    p_rev.add_argument("--file", help="Path to review JSON file")
+    p_rev.add_argument("--stdin", action="store_true", help="Read review JSON from stdin")
+
+    # land
+    p_land = sub.add_parser("land", help="Single-writer landing of a verified and reviewed track")
+    p_land.add_argument("track")
+    p_land.add_argument("--method", choices=("merge", "squash", "rebase"), default="merge")
+
+    # triage
+    p_tri = sub.add_parser("triage", help="Atomically triage post-landing findings and watches")
+    p_tri.add_argument("track")
+    p_tri.add_argument("--file", help="Path to triage JSON file")
+    p_tri.add_argument("--stdin", action="store_true", help="Read triage JSON from stdin")
+    p_tri.add_argument(
+        "--empty", action="store_true", help="Clear triage when 0 pending sources exist"
     )
-    return p
+    p_tri.add_argument("--summary", help="Summary text when using --empty")
+
+    # sync-local / cleanup / complete
+    p_sync = sub.add_parser("sync-local", help="Safely fast-forward primary local base checkout")
+    p_sync.add_argument("track")
+
+    p_cl = sub.add_parser("cleanup", help="Remove owned worktree and verify Git + Orca absence")
+    p_cl.add_argument("track")
+    p_cl.add_argument("--dry-run", action="store_true")
+    p_cl.add_argument("--force", action="store_true")
+
+    p_comp = sub.add_parser(
+        "complete", help="Finalize track as done after landing, triage, sync, cleanup"
+    )
+    p_comp.add_argument("track")
+
+    # trackrun
+    p_tr = sub.add_parser("trackrun", help="Run selected tracks in parallel via next_action()")
+    _add_trackrun_args(p_tr)
+
+    # status
+    p_st = sub.add_parser("status", help="Compact workspace or single-track status")
+    p_st.add_argument("--track", default=None)
+
+    # pause / resume / cancel
+    for action in ("pause", "resume", "cancel"):
+        p_ctl = sub.add_parser(action, help=f"{action.capitalize()} a track")
+        p_ctl.add_argument("track")
+
+    # decide / answer
+    p_dec = sub.add_parser("decide", help="Open a human decision wait for a track")
+    p_dec.add_argument("track")
+    p_dec.add_argument("--question", required=True)
+    p_dec.add_argument("--option", action="append", default=[])
+
+    p_ans = sub.add_parser("answer", help="Answer an open decision")
+    p_ans.add_argument("decision")
+    p_ans.add_argument("--text", required=True)
+
+    # watches
+    p_w = sub.add_parser("watches", help="List conditional observations")
+    p_w.add_argument("--status", default="open")
+
+    p_wa = sub.add_parser("watch-add", help="Create a conditional observation")
+    p_wa.add_argument("--observation", required=True)
+    p_wa.add_argument("--reason", required=True)
+    p_wa.add_argument("--trigger", required=True)
+    p_wa.add_argument("--next-action", required=True)
+    p_wa.add_argument("--track", default=None)
+    p_wa.add_argument("--area", action="append", default=[])
+
+    p_wd = sub.add_parser("watch-dispose", help="Resolve, dismiss, or promote a watch")
+    p_wd.add_argument("watch")
+    p_wd.add_argument("--status", choices=("resolved", "dismissed", "promoted"), required=True)
+    p_wd.add_argument("--evidence", required=True)
+    p_wd.add_argument("--target", default=None)
+
+    # doctor / serve
+    sub.add_parser(
+        "doctor", help="Check Git, GitHub, Orca, and installed agent CLIs (claude, codex, agy)"
+    )
+    p_srv = sub.add_parser("serve", help="Run loopback read-only dashboard server")
+    p_srv.add_argument("--port", type=int, default=8765)
+
+    # skill management
+    p_is = sub.add_parser(
+        "install-skills", help="Install bundled V2 skills for claude, codex, and/or agy"
+    )
+    p_is.add_argument("--agent", choices=("claude", "codex", "agy", "all"), default=None)
+    p_is.add_argument("--target", default=None, help="Explicit skill directory path")
+    p_is.add_argument("--alias", action="append", default=[], help="Coexistence alias ROLE=NAME")
+
+    p_us = sub.add_parser(
+        "update-skills", help="Three-way update of managed skills with conflict checks"
+    )
+    p_us.add_argument("--target", required=True)
+    p_us.add_argument("--dry-run", action="store_true")
+    p_us.add_argument("--rollback", default=None)
+
+    # compatibility / diagnose-versions / upgrade
+    p_compat = sub.add_parser(
+        "compatibility", help="Inspect engine, state, and skill compatibility"
+    )
+    p_compat.add_argument("--target", default=None)
+
+    p_diag = sub.add_parser(
+        "diagnose-versions", help="Read-only version and upgrade plan diagnostics"
+    )
+    p_diag.add_argument("--wheel", default=None)
+
+    p_upg = sub.add_parser("upgrade", help="Guarded uv tool upgrade from an explicit local wheel")
+    p_upg.add_argument("--wheel", default=None)
+    p_upg.add_argument("--dry-run", action="store_true")
+    p_upg.add_argument("--rollback", default=None)
+
+    return parser
 
 
-def dispatch(args):
-    try:
-        if args.command == "migrate-files":
-            from .migrate import migrate
+def _dispatch(args: argparse.Namespace) -> dict | None:
+    store = Store(args.state)
+    cmd = args.command
 
-            print(encode(migrate(args.source, args.target)))
-            return
-        if args.command == "init":
-            initialize(args)
-            return
-        if args.command in ("install-skills", "update-skills"):
-            from . import skill_updates
-
-            state, language = skill_context(args)
-            if args.command == "update-skills" and (args.rollback or args.recover):
-                if args.dry_run or args.adopt:
-                    raise ValueError(
-                        "Recovery/rollback cannot be combined with --dry-run or --adopt"
-                    )
-                result = skill_updates.restore(args.target, state, args.rollback)
-            else:
-                result = skill_updates.update(
-                    args.target,
-                    state,
-                    language,
-                    install=args.command == "install-skills",
-                    dry_run=getattr(args, "dry_run", False),
-                    adopt=getattr(args, "adopt", False),
-                    aliases=skill_updates.parse_aliases(getattr(args, "alias", [])),
-                )
-            print(encode(result))
-            return
-        if args.command == "worker-stop":
-            from .worker_stop import worker_stop_summary
-
-            print(
-                encode(
-                    worker_stop_summary(args.state or Path.cwd() / "todo", args.track, args.attempt)
-                )
-            )
-            return
-        store = Store(args.state or Path.cwd() / "todo")
-        store.config()
-        result = None
-        if args.command == "register":
-            from .documents import load
-
-            document = load(args.file, args.assets)
-            if not document.get("presentation") and "language" not in document:
-                with store.connect() as connection:
-                    existing = connection.execute(
-                        "SELECT document FROM tracks WHERE id=?", (document.get("id"),)
-                    ).fetchone()
-                # Preserve legacy registration identity and the existing document language.
-                language = (
-                    json.loads(existing[0]).get("language")
-                    if existing
-                    else store.config().get("language", "en")
-                )
-                if language:
-                    document["language"] = language
-            result = store.register(document, args.expected_revision)
-            result["document"] = str(store.path / "tracks" / document["id"] / "track.html")
-        elif args.command in ("start", "trackrun"):
-            if args.worker_attempt_limit is not None:
-                store.positive_limit(args.worker_attempt_limit)
-            if args.command == "trackrun" and (args.jobs < 1 or args.max_tasks < 1):
-                raise ValueError("jobs and max-tasks must be positive")
-            worker_roles = (
-                json.loads(args.worker_roles.read_text()) if args.worker_roles is not None else None
-            )
-            result = {}
-            for track in args.tracks:
-                try:
-                    result[track] = store.start(
-                        track,
-                        args.request_id,
-                        worker_limit=args.worker_attempt_limit,
-                        worker_mode=args.worker_mode,
-                        worker_roles=worker_roles,
-                    )
-                except (ValueError, Conflict) as e:
-                    result[track] = {"error": str(e)}
-            if args.command == "trackrun" and not args.request_only:
-                print(encode({"requests": result}), flush=True)
-                engine = Engine(store)
-                if args.launcher:
-                    engine.config["worker_launcher"] = args.launcher
-                if args.no_auto_cleanup:
-                    engine.config["cleanup_on_complete"] = False
-                result = {
-                    "tasks": engine.run(args.jobs, args.max_tasks),
-                    "budgets": store.budget_status(),
-                }
-        elif args.command in ("pause", "resume", "cancel"):
-            result = store.control(args.track, args.command)
-        elif args.command == "answer":
-            budget = store.answer(args.decision, args.text, args.additional_worker_attempts)
-            result = {"answered": args.decision, "budget": budget}
-        elif args.command == "run":
-            if args.jobs < 1 or args.max_tasks < 1:
-                raise ValueError("jobs and max-tasks must be positive")
-            engine = Engine(store)
-            if args.launcher:
-                engine.config["worker_launcher"] = args.launcher
-            if args.no_auto_cleanup:
-                engine.config["cleanup_on_complete"] = False
-            result = {
-                "tasks": engine.run(args.jobs, args.max_tasks, args.daemon),
-                "budgets": store.budget_status(),
-            }
-        elif args.command == "status":
-            result = store.snapshot()
-        elif args.command == "launch-status":
-            from .launch_display import task_launch
-
-            result = task_launch(store, args.task, args.language)
-        elif args.command == "picks":
-            result = [
-                {
-                    "id": t["id"],
-                    "title": json.loads(t["document"])["title"],
-                    "control": t["control"],
-                    "revision": t["revision"],
-                    "selectable": t["status"] != "done"
-                    and t["control"] not in ("active", "paused", "pause-requested"),
-                }
-                for t in store.snapshot()["tracks"]
-            ]
-        elif args.command == "reconcile":
-            Engine(store).reconcile()
-            result = {"reconciled": True}
-        elif args.command == "doctor":
-            config = store.config()
-            checks = {
-                "git": command(["git", "status", "--porcelain"], config["repo"]),
-                "origin": command(["git", "remote", "get-url", "origin"], config["repo"]),
-            }
-            if config["github"]:
-                checks["github"] = command(
-                    ["gh", "repo", "view", config["github"], "--json", "nameWithOwner"]
-                )
-            result = checks
-        elif args.command == "serve":
-            from .web import serve
-
-            serve(store, args.port)
-            return
-        elif args.command == "hooks":
-            result = {
-                "internal": [
-                    "document.registered",
-                    "execution.accepted",
-                    "worker.claimed",
-                    "work.result",
-                    "verification.recorded",
-                    "effect.confirmed",
-                    "decision.answered",
-                    "execution.control",
-                    "claim.recovered",
-                    "watch.triggered",
-                    "watch.disposed",
-                    "completion.adopted",
-                    "cleanup.requested",
-                    "cleanup.complete",
-                    "cleanup.deferred",
-                    "triage.recorded",
-                    "triage.todo-registered",
-                    "finding.linked",
-                    "delivery.repair-required",
-                ],
-                "delivery": "Filesystem redo journal + durable agenda; rebuild query cache on restart",
-                "externalCallbacks": False,
-            }
-        elif args.command == "watch-dispose":
-            if not args.evidence.strip():
-                raise ValueError("Disposition needs evidence")
-            with store.transaction() as c:
-                row = c.execute("SELECT * FROM watches WHERE id=?", (args.id,)).fetchone()
-                if not row or row["status"] != "open":
-                    raise Conflict("Watch is not open")
-                if args.status == "promoted":
-                    if not args.target:
-                        raise ValueError("Promotion requires --target TRACK_ID")
-                    store.track(args.target, c)
-                body = json.loads(row["body"])
-                body["disposition"] = {
-                    "status": args.status,
-                    "evidence": args.evidence,
-                    "target": args.target,
-                }
-                c.execute(
-                    "UPDATE watches SET status=?,body=? WHERE id=?",
-                    (args.status, encode(body), args.id),
-                )
-                store.event(c, "watch.disposed", row["track"], body["disposition"])
-                result = {"id": args.id, "status": args.status}
-        elif args.command == "watches":
-            result = store.snapshot()["watches"]
-        elif args.command == "signal":
-            with store.transaction() as c:
-                rows = c.execute(
-                    "SELECT * FROM watches WHERE status='open' AND trigger_key=?", (args.trigger,)
-                ).fetchall()
-                result = []
-                for w in rows:
-                    if w["last_signal"] == args.version:
-                        continue
-                    t = store.track(w["track"], c)
-                    # Closed goals don't silently start new execution. Signal is visible for selection.
-                    if t["control"] == "active":
-                        id_ = store.enqueue(
-                            c,
-                            w["track"],
-                            "watch",
-                            "Reassess watch: " + w["body"],
-                            fingerprint([w["id"], args.version]),
-                        )
-                        result.append(id_)
-                    store.event(
-                        c,
-                        "watch.triggered",
-                        w["track"],
-                        {
-                            "watchId": w["id"],
-                            "version": args.version,
-                            "needsSelection": t["control"] != "active",
-                        },
-                    )
-                    c.execute(
-                        "UPDATE watches SET last_signal=? WHERE id=?", (args.version, w["id"])
-                    )
-        elif args.command == "cleanup":
-            from .cleanup import cleanup_track
-
-            result = cleanup_track(store, args.track, dry_run=args.dry_run)
-        print(encode(result))
-    except (ValueError, Conflict, RuntimeError, OSError) as e:
-        print(encode({"error": str(e)}), file=sys.stderr)
-        raise SystemExit(2) from e
-
-
-def skill_context(args):
-    from .skill_updates import project_contexts
-
-    target = Path(args.target).resolve()
-    contexts = project_contexts(target, recover=getattr(args, "recover", False))
-    inferred_states = {c["state"] for c in contexts if c.get("state")}
-    if args.state:
-        state = Path(args.state).resolve()
-        if inferred_states and inferred_states != {str(state)}:
-            raise ValueError("Installed skills belong to another state directory")
-    elif len(inferred_states) == 1:
-        state = Path(next(iter(inferred_states))).resolve()
-    elif inferred_states:
-        raise ValueError("Skill directory mixes projects; specify separate installation targets")
-    else:
-        project = (
-            target.parent.parent if target.parent.name in (".agents", ".claude") else Path.cwd()
+    if cmd == "init":
+        verify = [_parse_json_arg(raw, "--verify") for raw in (args.verify or [])]
+        lang = select_language(
+            args.language, interactive=args.language is None and sys.stdin.isatty()
         )
-        state = (project / "todo").resolve()
-    config_file = state / "config/1.json"
-    config = Store(state).config() if config_file.exists() else None
-    requested = getattr(args, "language", None)
-    inherited = (
-        config.get("language", "en")
-        if config
-        else contexts[0].get("language", "en")
-        if contexts
-        else None
-    )
-    if requested and inherited and requested != inherited:
-        raise ValueError("Skill language must match the initialized project language")
-    language = select_language(
-        inherited or requested, interactive=args.command == "install-skills" and sys.stdin.isatty()
-    )
-    return state, language
+        return store.init(
+            args.repo,
+            base=args.base,
+            language=lang,
+            provider=args.provider,
+            launcher=args.launcher,
+            verify=verify,
+            github=args.github,
+            endpoint=args.endpoint,
+            max_review_rounds=args.max_review_rounds,
+            display_name=args.display_name,
+            demo=args.demo,
+        )
 
+    if cmd == "register":
+        doc = documents.load(args.file, assets=args.assets)
+        return store.register(doc, update=args.update)
 
-def main(argv=None):
-    args = parser().parse_args(argv)
-    try:
-        if args.command == "diagnose-versions":
-            # Read-only: no runtime lease, TODO_FLOW_HOME creation or project registration.
-            from .version_diagnostics import diagnose, render
+    if cmd == "query":
+        if args.query_kind == "list":
+            rows = store.all_tracks()
+            if args.active:
+                rows = [r for r in rows if r["status"] != "done" and r["control"] != "cancelled"]
+            if args.status:
+                rows = [r for r in rows if r["status"] == args.status]
+            if args.group:
+                rows = [r for r in rows if r.get("group") == args.group]
+            return {"count": len(rows), "items": rows}
+        if args.query_kind == "get":
+            return {"track": store.track(args.track), "document": store.document(args.track)}
+        if args.query_kind == "decisions":
+            rows = store.decisions(status=args.status, track=args.track)
+            return {"count": len(rows), "items": rows}
+        if args.query_kind == "watches":
+            rows = store.watches(status=args.status)
+            return {"count": len(rows), "items": rows}
+        return store.status_summary()
 
-            result = diagnose(args.state, args.target, args.wheel, args.dashboard)
-            print(encode(result) if args.json else render(result))
-            return
-        if args.command == "upgrade":
-            from .engine_updates import launch
+    if cmd == "picks":
+        return picks.evaluate_picks(store, group=args.group)
 
-            if args.dry_run and not args.wheel:
-                raise ValueError("--dry-run requires --wheel")
-            print(
-                encode(
-                    launch(
-                        args.wheel,
-                        dry_run=args.dry_run,
-                        restore=args.rollback,
-                        recover=args.recover,
-                    )
-                )
+    if cmd == "next":
+        return state_machine.next_action(store, args.track, endpoint=args.endpoint)
+
+    if cmd == "prepare":
+        return worktrees.prepare_worktree(
+            store, args.track, launcher=args.launcher, base_ref=args.base_ref
+        )
+
+    if cmd == "verify":
+        cmds = [_parse_json_arg(raw, "--cmd") for raw in args.cmd] if args.cmd else None
+        return evidence.run_verification(
+            store, args.track, commands=cmds, skip_reason=args.skip_reason, force=args.force
+        )
+
+    if cmd == "record-review":
+        payload = _load_json_input(args.file, args.stdin)
+        return evidence.record_review(store, args.track, payload)
+
+    if cmd == "land":
+        return state_machine.land_track(store, args.track, merge_method=args.method)
+
+    if cmd == "triage":
+        if args.empty:
+            payload = {
+                "summary": args.summary or "No review findings or overlapping watches to dispose.",
+                "dispositions": [],
+            }
+        else:
+            payload = _load_json_input(args.file, args.stdin)
+        return triage.apply_triage(store, args.track, payload)
+
+    if cmd == "sync-local":
+        return state_machine.sync_local(store, args.track)
+
+    if cmd == "cleanup":
+        return worktrees.cleanup_worktree(store, args.track, dry_run=args.dry_run, force=args.force)
+
+    if cmd == "complete":
+        return state_machine.complete_track(store, args.track)
+
+    if cmd == "trackrun":
+        cfg = store.config()
+        tpl = (
+            _parse_json_arg(args.command_template, "--command-template")
+            if args.command_template
+            else None
+        )
+        return driver.run_tracks(
+            store,
+            args.tracks,
+            provider=args.provider or cfg.get("provider", "auto"),
+            model=args.model,
+            effort=args.effort,
+            mode=args.mode,
+            launcher=args.launcher or cfg.get("launcher", "auto"),
+            endpoint=args.endpoint or cfg.get("endpoint", "done"),
+            jobs=args.jobs,
+            dry_run=args.dry_run,
+            command_template=tpl,
+        )
+
+    if cmd == "status":
+        return store.status_summary(args.track)
+
+    if cmd in ("pause", "resume", "cancel"):
+        return store.control(args.track, cmd)
+
+    if cmd == "decide":
+        return store.open_decision(args.track, args.question, options=args.option)
+
+    if cmd == "answer":
+        return store.answer_decision(args.decision, args.text)
+
+    if cmd == "watches":
+        return {"items": store.watches(status=args.status)}
+
+    if cmd == "watch-add":
+        return store.add_watch(
+            args.observation,
+            args.reason,
+            args.trigger,
+            args.next_action,
+            track=args.track,
+            area=args.area,
+        )
+
+    if cmd == "watch-dispose":
+        return store.dispose_watch(args.watch, args.status, args.evidence, target=args.target)
+
+    if cmd == "doctor":
+        repo = Path(store.config()["repo"]) if store.is_initialized() else Path.cwd()
+        git_ver = git_ops.run_cmd(["git", "--version"], check=False).stdout.strip()
+        orca_info = worktrees.detect_orca(repo)
+        return {
+            "version": VERSION,
+            "git": git_ver,
+            "githubCli": git_ops.gh_available(),
+            "orca": orca_info,
+            "providers": providers.detect_providers(),
+            "compatibility": project_compatibility(store.path),
+        }
+
+    if cmd == "serve":
+        web.serve(store, port=args.port)
+        return None
+
+    if cmd == "install-skills":
+        cfg = store.config() if store.is_initialized() else {}
+        repo = Path(cfg.get("repo") or Path.cwd()).resolve()
+        language = cfg.get("language", "en")
+        targets = skills_mgr.target_dirs_for_agent(repo, args.agent, args.target)
+        results = [
+            skills_mgr.install_skills(
+                target=t, state=store.path, language=language, aliases=args.alias
             )
-            return
-        if args.command in ("install-skills", "update-skills"):
-            # The skill operation takes the exclusive project lease after resolving its target.
-            with runtime_guard():
-                dispatch(args)
-            return
-        state = Path(
-            args.state
-            or (Path(args.repo) / "todo" if args.command == "init" else Path.cwd() / "todo")
-        ).resolve()
-        with runtime_guard(state):
-            if args.command == "compatibility":
-                result = {
-                    "engine": VERSION,
-                    "contracts": CONTRACTS,
-                    "project": project_compatibility(state),
-                }
-                if args.target:
-                    from .skill_updates import plan
+            for t in targets
+        ]
+        return results[0] if len(results) == 1 else {"installations": results}
 
-                    result["skills"] = plan(args.target)[0]
-                print(encode(result))
-                if not result["project"]["compatible"] or result.get("skills", {}).get("conflicts"):
-                    raise SystemExit(2)
-                return
-            dispatch(args)
-    except (ValueError, Conflict, RuntimeError, OSError) as error:
-        print(encode({"error": str(error)}), file=sys.stderr)
-        raise SystemExit(2) from error
+    if cmd == "update-skills":
+        return skills_mgr.update_skills(
+            target=args.target, dry_run=args.dry_run, rollback=args.rollback
+        )
 
+    if cmd == "compatibility":
+        result = {
+            "contracts": CONTRACTS,
+            "engine": VERSION,
+            "project": project_compatibility(store.path),
+        }
+        if args.target:
+            result["skills"] = skills_mgr.inspect_skills(args.target)
+        return result
 
-def trackrun():
-    # Keep --state before the subcommand for the common project override.
-    args = sys.argv[1:]
-    prefix = []
-    if "--state" in args:
-        i = args.index("--state")
-        prefix, args = args[i : i + 2], args[:i] + args[i + 2 :]
-    main(prefix + ["trackrun"] + args)
+    if cmd == "diagnose-versions":
+        return upgrade.diagnose_versions(wheel=args.wheel)
+
+    if cmd == "upgrade":
+        return upgrade.upgrade_engine(
+            wheel=args.wheel, dry_run=args.dry_run, rollback=args.rollback
+        )
+
+    raise ValueError(f"Unknown command: {cmd}")
 
 
-if __name__ == "__main__":
-    main()
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        output = _dispatch(args)
+    except (
+        Conflict,
+        CompatibilityError,
+        ValueError,
+        KeyError,
+        RuntimeError,
+        git_ops.GitError,
+    ) as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
+        return 1
+    if output is not None:
+        print(json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0
+
+
+def trackrun(argv: list[str] | None = None) -> int:
+    """Direct entrypoint alias for `todo-flow trackrun`."""
+    parser = argparse.ArgumentParser(
+        prog="trackrun",
+        description="Execute selected TODO Flow tracks in parallel via next_action()",
+    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
+    parser.add_argument("--state", default="todo", help="Project state directory (default: todo)")
+    _add_trackrun_args(parser)
+    args = parser.parse_args(argv)
+    args.command = "trackrun"
+    try:
+        output = _dispatch(args)
+    except (
+        Conflict,
+        CompatibilityError,
+        ValueError,
+        KeyError,
+        RuntimeError,
+        git_ops.GitError,
+    ) as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False), file=sys.stderr)
+        return 1
+    if output is not None:
+        print(json.dumps(output, ensure_ascii=False, indent=2, sort_keys=True))
+    return 0

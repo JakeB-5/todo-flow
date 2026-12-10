@@ -12,7 +12,7 @@
 
 [![MIT 라이선스](https://img.shields.io/badge/license-MIT-257854)](LICENSE) [![개발 버전](https://img.shields.io/badge/status-development-d4a34b)](#current-scope) [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](pyproject.toml)
 
-<!-- translation-source: README.md; source-sha256: cca3ece0cf2eaefca06e63b2ab7eb01f39933e843691e2118d4f3b3dd4a9d914; status: translated -->
+<!-- translation-source: README.md; source-sha256: 5a25d56f3652de127763d3f9e50d3ad8bbb4717b29686ecee72af414d58e4f77; status: translated -->
 
 ## 15초로 보는 TODO Flow
 
@@ -52,30 +52,28 @@ https://github.com/JakeB-5/todo-flow/blob/main/AGENT_INSTALL.ko.md에 따라
 
 ### 직접 설치하기
 
-**Python 3.11+, uv, Git과 인증된 Claude 또는 Codex CLI**가 필요합니다. GitHub 이슈·PR 연동에는 인증된 `gh`도 필요합니다. 공개 릴리스로 설치합니다.
+**Python 3.11+, uv, Git과 인증된 Claude Code(`claude`), Codex(`codex`), 또는 Gemini Antigravity(`agy`) CLI**가 필요합니다. GitHub PR 연동에는 인증된 `gh`도 필요합니다. Orca CLI는 선택 사항입니다(실행 중이면 자동 우선 사용, 없으면 일반 `git worktree`로 어디서나 동작). 소스 또는 공개 릴리스로 설치합니다.
 
 ```sh
-uv tool install https://github.com/JakeB-5/todo-flow/releases/download/v0.1.2/todo_flow-0.1.2-py3-none-any.whl
+uv tool install .
 todo-flow --version
 ```
 
-[배포 파일과 체크섬](https://github.com/JakeB-5/todo-flow/releases/tag/v0.1.2). 체크아웃 없이 CLI·대시보드·스킬 묶음을 설치합니다. 소스 개발 시에는 저장소를 복제하고 `uv sync --frozen`, `uv tool install .`을 사용하세요.
-
-**대상 프로젝트**의 실제 검증 명령·기준 브랜치·관련 파일 범위를 사용하세요. 아래는 테스트 모음, 초기 Git 커밋과 `origin` 원격이 있는 기존 Python 프로젝트 예시입니다.
+**대상 프로젝트**에서 V2 상태 디렉터리를 초기화하고, 사용할 코딩 에이전트의 스킬을 설치한 뒤 루프백 대시보드를 엽니다.
 
 ```sh
 cd /absolute/my-project
-todo-flow init --repo . --base main --worker codex \
+todo-flow init --repo . --base main --provider auto \
   --language ko \
-  --verify '["python3","-m","unittest","discover","-v"]' \
-  --write 'src/*.py' --write 'tests/*.py' \
-  --context 'src/*.py' --context 'tests/*.py' --context README.md
+  --verify '["python3","-m","unittest","discover","-v"]'
 
-todo-flow install-skills --target .agents/skills
+# Claude Code(.claude/skills)와 Codex · Gemini agy(.agents/skills)에 설치
+todo-flow install-skills --agent all
+todo-flow doctor
 todo-flow serve --port 8765
 ```
 
-다른 언어에는 `--language en`, `--language ja`, `--language zh-CN`을 사용합니다. 생략하면 대화형 터미널에서는 선택을 묻고 터미널이 없으면 영어를 사용합니다. Claude 세션에는 `.claude/skills`를 사용합니다. 스킬은 프로젝트 언어를 상속합니다. GitHub 이슈·PR 연동에는 `init`에 `--github OWNER/REPOSITORY`를 추가합니다.
+다른 언어에는 `--language en`, `--language ja`, `--language zh-CN`을, 기본 코딩 에이전트에는 `--provider auto|claude|codex|agy`를 지정합니다. GitHub PR 연동에는 `init`에 `--github OWNER/REPOSITORY`를 추가합니다.
 
 대시보드 서버를 실행해 둔 채 **http://127.0.0.1:8765**를 열고 아래 스킬 예시를 따라 진행하세요. [상세 설치·복구 안내](AGENT_INSTALL.ko.md)를 참고하세요.
 
@@ -85,30 +83,29 @@ todo-flow serve --port 8765
 
 ### 첫 TODO에서 결과까지
 
-설치 후 에이전트에서 **대상 프로젝트**를 열고 아래 예시를 **에이전트 대화 입력창**에 입력하세요. [Codex](https://developers.openai.com/plugins/build/skills)는 `$스킬이름`, [Claude Code](https://code.claude.com/docs/en/skills)는 `/스킬이름`으로 호출합니다. 셸 명령이 아닌 대화 요청입니다.
+설치 후 코딩 에이전트에서 **대상 프로젝트**를 열고 아래 예시를 **에이전트 대화 입력창**에 입력하세요. [Codex](https://developers.openai.com/plugins/build/skills)는 `$스킬이름`, [Claude Code](https://code.claude.com/docs/en/skills)는 `/스킬이름`으로 호출하며, **Gemini Antigravity(`agy`)**는 `.agents/skills/`의 스킬을 자동 인식합니다.
 
-| 목적 | Codex | Claude Code |
-|---|---|---|
-| 요구 조사와 계획 등록. 실행은 하지 않음 | `$todo 요구사항` | `/todo 요구사항` |
-| 선택할 트랙 추천. 실행은 하지 않음 | `$track-picks` | `/track-picks` |
-| 직접 선정한 트랙 ID 실행 | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` |
-| 조건부 관찰 항목 재검토 | `$watchlist` | `/watchlist` |
+| 목적 | Codex | Claude Code | Gemini (`agy`) |
+|---|---|---|---|
+| 요구 조사와 계획 등록. 실행은 하지 않음 | `$todo 요구사항` | `/todo 요구사항` | `todo 스킬로 요구사항 등록` |
+| 선택할 트랙과 병렬 웨이브 추천. 읽기 전용 | `$track-picks` | `/track-picks` | `track-picks 실행` |
+| 직접 선정한 트랙 ID 실행 | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` | `trackrun TRACK_ID 실행` |
+| 조건부 관찰 항목 재검토 | `$watchlist` | `/watchlist` | `watchlist 재검토` |
 
-1. **등록:** Codex에는 `$todo 일시적인 네트워크 오류에 제한된 재시도를 추가하고 테스트해줘.`, Claude Code에는 `/todo 일시적인 네트워크 오류에 제한된 재시도를 추가하고 테스트해줘.`를 입력합니다. 트랙 ID와 검토 가능한 HTML 계획을 받습니다.
-2. **검토·선정:** 반환된 문서 링크나 **http://127.0.0.1:8765** 대시보드를 엽니다. 범위와 완료 조건을 확인하고([계획 예시](examples/retry-backoff.html)) 직접 트랙을 고르거나 `$track-picks` / `/track-picks`로 추천을 받습니다.
-3. **실행:** `$trackrun TRACK_ID` / `/trackrun TRACK_ID`에 실제로 선정한 ID를 넣어 요청합니다. 여러 ID도 가능합니다. 대시보드에서 진행 상황을 보고 결정 요청에 답합니다.
-
-대화창에서 실행을 요청하는 대신 **대상 프로젝트의 터미널**에서 설치된 명령을 실행할 수도 있습니다.
+1. **등록:** `todo` 스킬로 요구사항을 조사하고 트랙 ID와 검토 가능한 HTML 계획을 등록합니다([계획 예시](examples/retry-backoff.html)).
+2. **검토·선정:** **http://127.0.0.1:8765** 대시보드나 `todo-flow picks` / `track-picks`로 착수 가능 트랙, 대기 결정, 차단 항목과 병렬 웨이브를 확인합니다.
+3. **실행 (V2 직접 실행 워커 + 결정론적 `next`):** 에이전트 대화창이나 **대상 프로젝트 터미널**에서 실행합니다.
 
 ```sh
-trackrun TRACK_ID
+trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --jobs 2
 ```
 
-`요구사항`과 `TRACK_ID`는 실제 내용으로 바꿔 넣습니다. “todo 스킬로 이 요구사항을 등록해줘”처럼 자연어로 스킬을 지정해도 됩니다. 이 문서의 `trackpicks`는 대화에서 쓰는 줄임말이며 설치된 스킬 이름은 `track-picks`입니다.
+**TODO Flow V2**에서는 코딩 에이전트(`claude`, `codex`, `agy`)가 **각 트랙의 독립 워크트리 안에서 직접 코드를 편집하고, 집중 테스트를 돌리며, 트랙 브랜치에 커밋**합니다(Orca가 있으면 Orca 워크트리 우선, 없으면 일반 `git worktree`). 단건 스킬 세션과 비-LLM 병렬 드라이버 모두 하나의 결정론적 상태 머신(`todo-flow next --track ID`)을 공유합니다:
+`prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → done`.
 
-스킬이 보이지 않으면 Codex는 `.agents/skills`, Claude Code는 `.claude/skills`에 설치했는지 확인한 뒤 해당 프로젝트에서 에이전트 세션을 다시 여세요. 별칭으로 설치했다면 그 이름을 사용합니다(예: `$flow-todo` / `/flow-todo`).
+스킬이 보이지 않으면 `.agents/skills`(Codex · Gemini `agy`) 또는 `.claude/skills`(Claude Code)에 설치됐는지 확인한 뒤 세션을 다시 여세요. 별칭(`--alias`)으로 설치했다면 그 이름을 사용합니다.
 
-**기본 종료점은 `review`**이며 리뷰된 후보를 보존합니다. 초기화 시 자동 랜딩을 승인하려면 **`--endpoint land --allow-land`**를 추가하세요. 랜딩 뒤 트리아지에서 원래 범위의 수정, 별도 후속 작업과 조건부 관찰을 처리합니다. 새 후속 TODO는 사용자의 선정을 기다립니다.
+`--endpoint review`는 독립 exact-HEAD 리뷰 후 멈추고, `--endpoint land`는 랜딩·트리아지 후 멈추며, 기본값 `--endpoint done`은 로컬 `base` fast-forward 동기화(`git pull --ff-only`)와 소유 워크트리 정리(Git/Orca 부재 확인)까지 완료합니다.
 
 ## 개발 활동, 최대 33배.
 

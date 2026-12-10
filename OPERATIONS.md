@@ -4,6 +4,23 @@
 
 [Start here](README.md#quick-start) · [Agent installation](AGENT_INSTALL.md) · [Updates](UPDATES.md) · [Demo](DEMO.md)
 
+## V2 direct-execution model and Gemini (`agy`) support
+
+In TODO Flow V2, coding agents (`claude`, `codex`, and Gemini Antigravity `agy`) work **directly inside each track's isolated worktree**—editing files, running focused tests, and committing on the track branch—without read-only JSON file-content proposals. Both interactive sessions and the non-LLM parallel driver share one deterministic state evaluator:
+
+```sh
+todo-flow next --track TRACK_ID
+todo-flow verify TRACK_ID [--cmd '["..."]' | --skip-reason "..."]
+todo-flow record-review TRACK_ID --file review.json
+todo-flow land TRACK_ID
+todo-flow triage TRACK_ID --file triage.json
+todo-flow sync-local TRACK_ID
+todo-flow cleanup TRACK_ID
+todo-flow complete TRACK_ID
+```
+
+For **Gemini Antigravity (`agy`)**, skills install into `.agents/skills`, Orca sessions launch interactively via `agy -i` (`--model`, `--effort`, `--mode`), and non-Orca or `--launcher headless` runs use `agy -p` with an explicit recorded fallback reason.
+
 ## Project state and language
 
 Install the engine once. Initialize each target repository separately, with its own state, skill installation, worktrees and dashboard/driver processes. Use distinct dashboard ports for projects open at the same time.

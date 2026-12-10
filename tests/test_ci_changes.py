@@ -63,7 +63,7 @@ class CIChangesTests(unittest.TestCase):
         self.assertEqual(CI.classify([("tests/test_worker.py", None, "new test")]), (True, False))
 
     def test_skills_and_updater_changes_run_update_checks(self):
-        for path in ("skills/trackrun/SKILL.md", "src/todo_flow/engine_updates.py"):
+        for path in ("skills/trackrun/SKILL.md", "src/todo_flow/upgrade.py"):
             with self.subTest(path=path):
                 self.assertEqual(CI.classify([(path, "old", "new")]), (True, True))
 

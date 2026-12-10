@@ -12,9 +12,8 @@ UPDATE_INPUTS = {
     "uv.lock",
     "src/todo_flow/release.py",
     "src/todo_flow/release.json",
-    "src/todo_flow/engine_updates.py",
-    "src/todo_flow/maintenance.py",
-    "src/todo_flow/skills.py",
+    "src/todo_flow/upgrade.py",
+    "src/todo_flow/skills_mgr.py",
     "scripts/update_smoke.py",
 }
 

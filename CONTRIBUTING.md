@@ -119,16 +119,9 @@ Tag pushes do not repeat the Checks workflow for the release commit. A `v*` tag 
 
 ## Demos and external acceptance
 
-[DEMO.md](DEMO.md) documents the local UI fixture and full workflow exercise. The fixture is synthetic and read-only, with 48 active and 2,500 completed tracks. It makes no model calls or remote changes.
+[DEMO.md](DEMO.md) documents the local UI fixture (`scripts/dashboard_fixture.py`) and dry-run workflow inspection. The fixture is synthetic and read-only. It makes no model calls or remote changes.
 
-Live acceptance commands create real model usage, GitHub issues, PRs and landing effects. Run them only within explicitly requested or previously authorized disposable test scope:
-
-```sh
-uv run python scripts/parallel_smoke.py \
-  --worker codex --exercise-triage \
-  --create-public YOUR_ACCOUNT/NEW_TEST_REPOSITORY \
-  --root /absolute/new-test-directory
-```
+Live acceptance runs create real model usage, GitHub issues, PRs and landing effects. Run them only within explicitly requested or previously authorized disposable test scope using `todo-flow trackrun` against a dedicated public-safe fixture repository.
 
 Use newly created public-safe fixtures. Never copy private code, plans, assets or raw logs into a public test. Compare remote results with file records, preserving initial failures and intervened recovery in the report.
 

@@ -12,7 +12,7 @@
 
 [![许可证：MIT](https://img.shields.io/badge/license-MIT-257854)](LICENSE) [![状态：开发中](https://img.shields.io/badge/status-development-d4a34b)](#current-scope) [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](pyproject.toml)
 
-<!-- translation-source: README.md; source-sha256: cca3ece0cf2eaefca06e63b2ab7eb01f39933e843691e2118d4f3b3dd4a9d914; status: translated -->
+<!-- translation-source: README.md; source-sha256: 5a25d56f3652de127763d3f9e50d3ad8bbb4717b29686ecee72af414d58e4f77; status: translated -->
 
 ## 15 秒了解 TODO Flow
 
@@ -52,30 +52,28 @@
 
 ### 手动安装
 
-前提条件：**Python 3.11+、uv、Git，以及已认证的 Claude 或 Codex CLI**。使用 GitHub Issue 和 PR 还需要已认证的 `gh`。安装已发布版本：
+前提条件：**Python 3.11+、uv、Git，以及已认证的 Claude Code (`claude`)、Codex (`codex`) 或 Gemini Antigravity (`agy`) CLI**。GitHub PR 集成还需要已认证的 `gh`。Orca CLI 为可选组件（运行时自动优先使用，未安装时使用标准 `git worktree` 在任何环境均可运行）。从源码或发行包安装：
 
 ```sh
-uv tool install https://github.com/JakeB-5/todo-flow/releases/download/v0.1.2/todo_flow-0.1.2-py3-none-any.whl
+uv tool install .
 todo-flow --version
 ```
 
-[发行文件与校验和](https://github.com/JakeB-5/todo-flow/releases/tag/v0.1.2)。这会安装 CLI 和随包提供的仪表盘、技能，无需检出仓库。进行源码开发时，克隆本仓库，然后使用 `uv sync --frozen` 和 `uv tool install .`。
-
-在**目标项目**中，使用该项目实际的验证命令、基准分支和相关文件模式。下面假设已有一个 Python 项目，包含测试套件、初始 Git 提交和 `origin` 远程：
+在**目标项目**中初始化 V2 状态目录，为所使用的编码智能体安装技能，并启动本地仪表盘：
 
 ```sh
 cd /absolute/my-project
-todo-flow init --repo . --base main --worker codex \
+todo-flow init --repo . --base main --provider auto \
   --language zh-CN \
-  --verify '["python3","-m","unittest","discover","-v"]' \
-  --write 'src/*.py' --write 'tests/*.py' \
-  --context 'src/*.py' --context 'tests/*.py' --context README.md
+  --verify '["python3","-m","unittest","discover","-v"]'
 
-todo-flow install-skills --target .agents/skills
+# 安装到 .claude/skills (Claude Code) 与 .agents/skills (Codex 及 Gemini agy)
+todo-flow install-skills --agent all
+todo-flow doctor
 todo-flow serve --port 8765
 ```
 
-其他语言使用 `--language en`、`--language ko` 或 `--language ja`。省略时，在交互式终端中会询问；没有终端时默认使用英语。Claude 会话请安装到 `.claude/skills`。技能继承配置的语言。要使用 GitHub Issue 和 PR，请为 `init` 添加 `--github OWNER/REPOSITORY`。
+其他语言使用 `--language en`、`--language ko` 或 `--language ja`，默认智能体使用 `--provider auto|claude|codex|agy`。如需 GitHub PR 集成，添加 `--github OWNER/REPOSITORY`。
 
 保持仪表盘服务运行，打开 **http://127.0.0.1:8765**，然后按下方的技能示例继续操作。参见[详细设置与恢复指南](AGENT_INSTALL.zh-CN.md)。
 
@@ -85,30 +83,29 @@ todo-flow serve --port 8765
 
 ### 从首个 TODO 到结果
 
-安装后，在智能体中打开**目标项目**，将以下示例输入**智能体的聊天输入框**。[Codex](https://developers.openai.com/plugins/build/skills) 使用 `$技能名`，[Claude Code](https://code.claude.com/docs/en/skills) 使用 `/技能名`。这些是聊天请求，不是 shell 命令。
+安装后，在智能体中打开**目标项目**，将以下示例输入**智能体的聊天输入框**。[Codex](https://developers.openai.com/plugins/build/skills) 使用 `$技能名`，[Claude Code](https://code.claude.com/docs/en/skills) 使用 `/技能名`，**Gemini Antigravity (`agy`)** 会自动发现 `.agents/skills/` 下的技能。
 
-| 目的 | Codex | Claude Code |
-|---|---|---|
-| 调查需求并登记计划，不执行 | `$todo 需求` | `/todo 需求` |
-| 推荐可供选择的轨道，不执行 | `$track-picks` | `/track-picks` |
-| 执行你选定的轨道 ID | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` |
-| 重新评估条件性观察项 | `$watchlist` | `/watchlist` |
+| 目的 | Codex | Claude Code | Gemini (`agy`) |
+|---|---|---|---|
+| 调查需求并登记计划，不执行 | `$todo 需求` | `/todo 需求` | `使用 todo 登记需求` |
+| 推荐候选轨道与并行波次，只读 | `$track-picks` | `/track-picks` | `运行 track-picks` |
+| 执行你选定的轨道 ID | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` | `运行 trackrun TRACK_ID` |
+| 重新评估条件性观察项 | `$watchlist` | `/watchlist` | `运行 watchlist` |
 
-1. **登记：** 在 Codex 中输入 `$todo 为临时网络故障添加有次数上限的重试和测试。`，或在 Claude Code 中输入 `/todo 为临时网络故障添加有次数上限的重试和测试。`。你会获得轨道 ID 和可供评审的 HTML 计划。
-2. **评审与选择：** 打开返回的文档链接或 **http://127.0.0.1:8765** 仪表盘。检查范围和验收条件（[计划示例](examples/retry-backoff.html)），然后自行选择轨道，或通过 `$track-picks` / `/track-picks` 获取推荐。
-3. **执行：** 在 `$trackrun TRACK_ID` / `/trackrun TRACK_ID` 中填入实际选定的 ID，也支持多个 ID。在仪表盘中查看进度并回答决策请求。
-
-也可以在**目标项目的终端**中运行已安装的命令，代替在聊天中发出执行请求：
+1. **登记：** 使用 `todo` 技能调查需求并登记轨道 ID 与可评审的 HTML 计划（[计划示例](examples/retry-backoff.html)）。
+2. **评审与选择：** 打开 **http://127.0.0.1:8765** 仪表盘或运行 `todo-flow picks` / `track-picks`，查看可立即启动的轨道、待决策项、阻塞项与并行波次。
+3. **执行（V2 直接执行工作智能体 + 确定性 `next`）：** 在智能体会话或**目标项目终端**中执行：
 
 ```sh
-trackrun TRACK_ID
+trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --jobs 2
 ```
 
-将 `需求` 和 `TRACK_ID` 替换为实际内容。也可以用“使用 todo 技能登记这个需求”等自然语言明确指定技能。本文中的 `trackpicks` 是聊天中的简称，安装后的技能名是 `track-picks`。
+在 **TODO Flow V2** 中，编码智能体（`claude`、`codex` 或 `agy`）**直接在各轨道独立的 worktree 内编辑代码、运行定向测试并在轨道分支上提交**（可用时优先使用 Orca worktree，否则使用标准 `git worktree`）。单轨道技能会话与非 LLM 并行驱动共享同一个确定性状态机（`todo-flow next --track ID`）：
+`prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → done`。
 
-如果找不到技能，请检查 Codex 的 `.agents/skills` 或 Claude Code 的 `.claude/skills` 中是否已安装，然后在该项目中重新打开智能体会话。如果安装时指定了别名，请使用该名称（例如 `$flow-todo` / `/flow-todo`）。
+如果找不到技能，请检查 `.agents/skills`（Codex 与 Gemini `agy`）或 `.claude/skills`（Claude Code），然后重新打开会话。如果使用了 `--alias` 别名，请使用对应别名。
 
-默认终点为 **`review`**，会保留已评审的候选版本。初始化时添加 **`--endpoint land --allow-land`** 可授权自动合入。合入后，分诊处理原范围内修复、独立后续工作和条件性观察。新的后续 TODO 等待你选择。
+使用 `--endpoint review` 在独立 exact-HEAD 评审后停止，使用 `--endpoint land` 在合入并分诊后停止，默认 `--endpoint done` 会继续完成本地 `base` 快进同步（`git pull --ff-only`）以及经 Git/Orca 双重确认的 worktree 清理。
 
 ## 开发活动，最高增长至 33 倍
 

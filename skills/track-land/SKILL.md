@@ -1,16 +1,30 @@
 ---
 name: track-land
-description: Integrate an authorized, verified and independently reviewed TODO Flow candidate using the runtime landing boundary.
+description: Single-writer landing of a verified and independently reviewed TODO Flow track, followed by local synchronization, triage, and verified worktree cleanup.
 ---
 
-# track-land
+# track-land — single-writer landing, sync, and cleanup (V2)
 
-Read installed `project.json` for STATE and primary language, then STATE's `config/1.json`. Use the project language for user-facing reports and new documents unless explicitly overridden; default to English. Preserve protocol keys, identifiers, commands and source quotations.
+Read `project.json` beside this skill and `STATE/config.json` for the primary language.
 
-Request kind land through the durable agenda; do not manually push the target branch from a model session. The runtime checks the candidate and goal revision, creates an isolated integration checkout, verifies the combined tree, and publishes that exact merge with a compare-and-swap on the old base. Both base and candidate must be ancestors of the merged commit; rewriting history is forbidden.
+## Sequence
 
-Consume the existing exact-head verification and independent review. Do not add blanket preflight or post-landing test runs, duplicate reviews, or exploratory resource audits. The configured combined-tree verification remains required; distinguish it from optional checks instead of bypassing its evidence boundary. After confirmed landing and required triage, finish cleanup of this run before reporting run completion. Recoverable cleanup deferrals remain part of the authorized work; resolve them and retry. If user changes or reused sessions genuinely block safe removal, report code delivery separately and the run as incomplete.
-
-Keep automatic cleanup enabled through the landing boundary, including temporary approval drivers and recovery scripts. Disable it only when the user explicitly requests retaining the resources, and report that scoped exception. Do not substitute a promise to clean later for cleanup. Code landing does not establish resource removal: use cleanup receipts and the relevant Git/Orca inventory to report removed resources or concrete deferrals, without weakening ownership or user-data protections.
-
-If a response is lost, inspect remote ancestry and effect receipts before retrying. Integration conflicts return scoped work. Confirmed landing automatically schedules track-triage. Completion follows a current cleared triage receipt; starting the landing worker is not landing evidence. GitHub issue closure occurs only after triage, so PR descriptions use a related-issue reference rather than automatic closing keywords.
+1. Check readiness via `todo-flow --state STATE next --track TRACK_ID` (must be `land`).
+2. Land under the single-writer boundary (checks clean worktree, exact-HEAD verification, and `met` independent review):
+   ```sh
+   todo-flow --state STATE land TRACK_ID [--method merge|squash|rebase]
+   ```
+3. Perform mandatory post-landing triage via [track-triage](../track-triage/SKILL.md).
+4. Synchronize the primary checkout's base branch safely (`git pull --ff-only`, never forcing branch switches, resets, or stashes):
+   ```sh
+   todo-flow --state STATE sync-local TRACK_ID
+   ```
+5. Remove the owned track worktree and confirm absence in both Git and Orca inventories:
+   ```sh
+   todo-flow --state STATE cleanup TRACK_ID
+   ```
+   Never disable automatic cleanup unless the user explicitly asks to retain the worktree. If uncommitted user changes or a live terminal block removal, report the run as incomplete with the exact blocker.
+6. Finalize completion:
+   ```sh
+   todo-flow --state STATE complete TRACK_ID
+   ```

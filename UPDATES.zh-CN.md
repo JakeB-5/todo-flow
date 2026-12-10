@@ -4,7 +4,7 @@
 
 [README](README.zh-CN.md) · [代理安装](AGENT_INSTALL.zh-CN.md) · [运行指南](OPERATIONS.zh-CN.md) · [演示](DEMO.zh-CN.md)
 
-<!-- translation-source: UPDATES.md; source-sha256: e0039bd400632ee32c96480283835c0299cdb8669c58e31925ead1e79af4c06c; status: translated -->
+<!-- translation-source: UPDATES.md; source-sha256: 690b9bf008a1b442172d5ddae9c1c1fe05117d56f4b3760d9e455c1b06ffebfb; status: translated -->
 
 先更新一次共享引擎，再更新每个项目中安装的技能。项目文档和执行记录保留在原有状态目录中。更新不会重新初始化项目，也不会启动待办工作。
 
@@ -189,7 +189,7 @@ todo-flow --state /absolute/project/todo update-skills \
   --target /absolute/project/.agents/skills --recover
 ```
 
-替换引擎前，命令会打印一条使用绝对路径的 **基础 Python + 恢复运行器命令**。请保存这一行。运行器位于被替换环境之外的 `TODO_FLOW_HOME/engine-updates/ID/engine_updates.py`。如果更新途中 CLI 入口点消失，请在打印出的命令后加上 `--recover` 执行。它通过持久化回执恢复原安装，不需要运行中的仪表盘或模型。
+替换引擎前，命令会打印一条使用绝对路径的 **基础 Python + 恢复运行器命令**。请保存这一行。运行器位于被替换环境之外的 `TODO_FLOW_HOME/engine-updates/ID/upgrade.py`。如果更新途中 CLI 入口点消失，请在打印出的命令后加上 `--recover` 执行。它通过持久化回执恢复原安装，不需要运行中的仪表盘或模型。
 
 回执、不可变的修改前副本和被替换后移出的目录会保留供检查。它们可能包含本地路径和自定义技能内容，请勿放入 Git 或公开报告。尚未实现按保留期限自动清理。不要手动移除 pending 标记来绕过恢复。
 

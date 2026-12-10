@@ -4,20 +4,22 @@
   "language": "en",
   "goal": "Observable result the user wants",
   "scope": "Included work and explicit exclusions",
-  "evidence": "Request, observation or source that establishes the problem",
+  "evidence": "Request, observation, or file:line evidence establishing the problem",
   "conditions": [
     {
       "id": "condition-1",
       "text": "Smallest observable result required by the request",
-      "method": "Basis: selected requirement or preserved behavior; verify: observable check. For behavior changes, connect input, independently justified expected result and distinguishing counterexample to this ID; explain expectation changes for independent review. Scale checks to scope; no extra metadata or tests for every task."
+      "method": "Basis: selected requirement or preserved behavior; verify: concrete input, expected result, and distinguishing counterexample."
     }
   ],
-  "design": "Optional approach and improvements, separate from required outcomes; omit unused fields",
+  "design": "Optional approach and tradeoffs, separate from required outcomes",
   "group": "product",
   "area": [
-    "text"
+    "core"
   ],
   "priority": "HIGH",
+  "worktreeGroup": null,
+  "dependencies": [],
   "trigger": "Start only after explicit selection. No prerequisites.",
   "effort": {
     "estimate": "Estimate by scope",
@@ -25,17 +27,6 @@
   },
   "links": [],
   "derivedFrom": [],
-  "dependencies": [],
-  "duplicateCheck": {
-    "queries": [
-      "symptom",
-      "related function"
-    ],
-    "candidates": [],
-    "decision": "new",
-    "reason": "Requirement distinct from existing tracks"
-  },
-  "watchRefs": [],
   "history": [
     {
       "date": "YYYY-MM-DD",
@@ -46,29 +37,17 @@
   "workerPlan": {
     "version": 1,
     "roles": {
-      "assess": {
-        "provider": "codex",
-        "model": "gpt-6.1-sol",
-        "effort": "low",
-        "basis": "Bounded requirement and overlap assessment; raise for unresolved architecture."
-      },
       "work": {
-        "provider": "codex",
-        "model": "gpt-6.1-sol",
+        "provider": "agy",
+        "model": null,
         "effort": "medium",
-        "basis": "Implementation across known callers with focused tests."
+        "basis": "Direct worktree implementation with focused local checks."
       },
       "review": {
         "provider": "claude",
-        "model": "claude-opus-4-6",
+        "model": null,
         "effort": "high",
-        "basis": "Independent examination of invariants and verification evidence."
-      },
-      "triage": {
-        "provider": "claude",
-        "model": "claude-sonnet-4-6",
-        "effort": "medium",
-        "basis": "Evidence-based disposition and duplicate search after landing."
+        "basis": "Independent exact-HEAD examination of conditions and verification evidence."
       }
     }
   }

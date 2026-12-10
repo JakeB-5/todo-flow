@@ -23,88 +23,70 @@ git -C "$FLOW_PROJECT" status --short
 git -C "$FLOW_PROJECT" rev-parse --verify HEAD
 ```
 
-For Claude sessions, use `.claude/skills`. Variables may not survive separate shell calls: redeclare them or use absolute paths. If `todo/` belongs to a different tool, select a separate state directory rather than overwriting it. Preserve existing changes, Git history and skill installations.
+For Claude Code sessions, use `.claude/skills`. For Codex and Gemini Antigravity (`agy`) sessions, use `.agents/skills`. Variables may not survive separate shell calls: redeclare them or use absolute paths. If `todo/` belongs to a different tool (or a legacy v1 state), select a separate state directory rather than overwriting it. Preserve existing changes, Git history and skill installations.
 
 ## 2. Prepare tools and authentication
 
-Check Python 3.11+, uv, Git, and the chosen authenticated Claude/Codex CLI. GitHub integration also needs authenticated `gh` and access to the actual target remote. Do not substitute a model without a reason in the user's request. Keep credentials out of documents, configuration and output.
+Check Python 3.11+, uv, Git, and the chosen authenticated coding agent CLI: **Claude Code (`claude`)**, **Codex (`codex`)**, or **Gemini Antigravity (`agy`)**. GitHub PR integration also needs authenticated `gh`. Orca CLI is optional (used automatically when available; plain `git worktree` works everywhere). Verify environment readiness with `todo-flow doctor`. Keep credentials out of documents, configuration and output.
 
-For a fresh release installation, no checkout is required:
-
-```sh
-uv tool install https://github.com/JakeB-5/todo-flow/releases/download/v0.0.9/todo_flow-0.0.9-py3-none-any.whl
-export PATH="$(uv tool dir --bin):$PATH"
-todo-flow --version
-trackrun --version
-```
-
-The official repository is [https://github.com/JakeB-5/todo-flow](https://github.com/JakeB-5/todo-flow); release artifacts and checksums are on [GitHub Releases](https://github.com/JakeB-5/todo-flow/releases). If source development was requested, install from the TODO Flow checkout instead:
+Install from source or a published release wheel:
 
 ```sh
 cd "$FLOW_SOURCE"
 uv sync --frozen
 uv tool install .
 export PATH="$(uv tool dir --bin):$PATH"
-todo-flow --help
-trackrun --help
+todo-flow --version
+trackrun --version
+todo-flow doctor
 ```
 
-Reuse a compatible installation. Diagnose PATH before reinstalling. Before replacing a shared engine, consider other running projects. Use the documented GitHub release wheel; do not assume a same-named package on another index is this project.
+The official repository is [https://github.com/JakeB-5/todo-flow](https://github.com/JakeB-5/todo-flow); release artifacts and checksums are on [GitHub Releases](https://github.com/JakeB-5/todo-flow/releases).
 
-Version `0.0.2` adds on-demand file reads and terminal-first workers. Existing `0.0.1` installations need an engine and project-skill update to use these capabilities; follow [the update guide](UPDATES.md). The new launcher defaults to `auto` (Orca, configured terminal or existing tmux, then headless); do not force headless merely because the worker is automatic. See [worker execution](OPERATIONS.md#worker-context-and-terminal-launchers).
-
-Version `0.0.3` also connects integration repairs to the current base and requires fresh verification and independent review before landing. Upgrade the shared engine to receive this fix; see [repair behavior](OPERATIONS.md#review-landing-and-completion).
-
-Version `0.0.9` includes proposal commit isolation, exact-candidate checkout checks, declared verification-input identity, durable process cleanup, per-execution terminal cleanup without count limits and supported native Orca/Codex sessions. Workers have no default time limit; native sidebar status, active cancellation and verified owned-worktree cleanup retain their ownership boundaries. Existing manual checkout changes are preserved and can require a recovery decision; do not reset or stage them automatically.
+Version `2.0.0` (V2) replaces v1's read-only JSON file-proposal host engine with direct-execution coding workers in isolated worktrees driven by the shared deterministic `todo-flow next` state machine, and adds first-class **Gemini Antigravity (`agy`)** support alongside Claude Code and Codex. Existing `format: 1` state directories are detected and preserved untouched; initialize a fresh v2 state directory when upgrading from v1. See [the update guide](UPDATES.md), [worker execution](OPERATIONS.md#worker-context-and-terminal-launchers), and [landing & repair behavior](OPERATIONS.md#review-landing-and-completion).
 
 ## 3. Configure the project
 
-If initialized, read the existing state configuration and reuse its worker, language, verification, scope and endpoint. Do not rerun `init` or edit execution configuration during a run.
+If initialized, read `STATE/config.json` and reuse its configuration. Do not re-run `init` during an active run.
 
-For a new project, obtain values from the actual project:
+For a new project, obtain values from the actual repository:
 
 | Setting | Source |
 |---|---|
-| `--repo`, `--state` | Target Git root and separate canonical project state |
-| `--language en`, `--language ko`, `--language ja`, `--language zh-CN` | User's selected primary language |
-| `--base`, optional `--github` | Actual remote/base and GitHub owner/repository |
-| `--worker` | User's selected or available authenticated Claude/Codex CLI |
-| `--verify` | An existing, working verification command expressed as JSON argv |
-| `--context`, `--write` | Exploration hints in `0.0.2` (snapshot selection in `0.0.1`) and authorized write patterns |
-| Endpoint | Default `review`; use `--endpoint land --allow-land` when landing is already authorized |
+| `--repo`, `--state` | Target Git root and separate canonical V2 state directory |
+| `--language en\|ko\|ja\|zh-CN` | User's selected primary language |
+| `--base`, optional `--github` | Target base branch and optional GitHub `OWNER/REPO` |
+| `--provider auto\|claude\|codex\|agy\|command` | Default coding agent CLI |
+| `--launcher auto\|orca\|git\|headless` | Worktree/session backend (`auto` prefers Orca, falls back to `git worktree`) |
+| `--verify` | Repeatable JSON argv array for exact-HEAD verification |
+| `--endpoint review\|land\|done` | Target delivery boundary (default `done`) |
 
-Run the verification command before configuring it. Report pre-existing failures rather than hiding them. Exclude secret files. An initial commit, Git author identity and `origin` are required for execution. Do not bootstrap a missing remote, commit unrelated work or reset history without a request that covers it.
-
-Example for a Python project; replace the values and language:
+Example for a Python project; replace values as needed:
 
 ```sh
 todo-flow --state "$FLOW_STATE" init \
-  --repo "$FLOW_PROJECT" --base main --worker codex --language en \
-  --verify '["python3","-m","unittest","discover","-v"]' \
-  --write 'src/*.py' --write 'tests/*.py' \
-  --context 'src/*.py' --context 'tests/*.py' --context README.md
+  --repo "$FLOW_PROJECT" --base main --provider auto --language en \
+  --verify '["python3","-m","unittest","discover","-v"]'
 ```
-
-Add `--github OWNER/REPOSITORY` only for the supported GitHub adapter. Forgejo and combined multi-repository delivery are not implemented. Protect runtime records from accidental commits using the project's existing policy or local Git excludes. Do not untrack an existing versioned track ledger.
 
 ## 4. Install skills and open the dashboard
 
 ```sh
-todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS"
+# Install for Claude Code (.claude/skills) and Codex + Gemini agy (.agents/skills)
+todo-flow --state "$FLOW_STATE" install-skills --agent all
+# Or target one provider explicitly:
+todo-flow --state "$FLOW_STATE" install-skills --agent agy
 todo-flow --state "$FLOW_STATE" serve --port 8765
 ```
 
-The installer preserves existing directories and records language/state in each installed skill's `project.json`. It inherits the initialized project language. Standalone installation supports `--language en|ko|ja|zh-CN`; an explicit value conflicting with an initialized project is rejected. Do not replace an entire skills directory to resolve one conflict. For an existing installation, use `update-skills --target PATH --dry-run`, review conflicts, then apply only within the requested update scope. See [UPDATES.md](UPDATES.md) for manifest adoption and rollback.
+The installer preserves existing directories, refuses to overwrite unmanaged same-name skills unless `--alias ROLE=NAME` is given, and records state/language in each installed skill's `project.json`. For updates, run `todo-flow update-skills --target PATH --dry-run` before applying. See [UPDATES.md](UPDATES.md) for backup and rollback.
 
 ### Coexist with occupied skill names
 
-Without conflicts, keep all nine existing names: `todo`, `track-picks`, `trackrun`, `track-run`, `watchlist`, `track-work`, `track-review`, `track-land` and `track-triage`. Aliases are available only for an occupied canonical name that is not already owned by this TODO Flow installation. Check that `todo-flow install-skills --help` lists `--alias`; an older release may require a source build containing this feature through the authorized installation/update workflow.
-
-Inspect the target first. The following example assumes another workflow occupies exactly `todo`, `track-picks`, `track-run` and `watchlist`, and all four proposed aliases are unused. Include only aliases for actual conflicts. Use `.agents/skills` for Codex or `.claude/skills` for Claude:
+Without conflicts, keep all bundled V2 skill names (`todo`, `track-picks`, `trackrun`, `track-run`, `watchlist`, `track-work`, `track-review`, `track-land`, `track-triage`). Use `--alias ROLE=NAME` only for occupied names:
 
 ```sh
-FLOW_SKILLS="$FLOW_PROJECT/.claude/skills"
-# Choose this separate STATE before initialization if another tool owns todo/.
+FLOW_SKILLS="$FLOW_PROJECT/.agents/skills"
 FLOW_STATE="$FLOW_PROJECT/todo-flow-state"
 todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS" \
   --alias todo=flow-todo \

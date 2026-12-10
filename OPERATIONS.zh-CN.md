@@ -4,9 +4,26 @@
 
 [从这里开始](README.zh-CN.md#quick-start) · [代理安装](AGENT_INSTALL.zh-CN.md) · [更新](UPDATES.zh-CN.md) · [演示](DEMO.zh-CN.md)
 
-<!-- translation-source: OPERATIONS.md; source-sha256: d92dfeb564038ad3b628ef5165da6b8a9ef74c63e22e2087176ac00d7769e82c; status: translated -->
+<!-- translation-source: OPERATIONS.md; source-sha256: 65d370e83e1c3697060c527341004cafc6c87ac88bc26ec8cb4c9ea41357a2d1; status: translated -->
 
 <a id="project-state-and-language"></a>
+
+## V2 直接执行模型与 Gemini (`agy`) 支持
+
+在 TODO Flow V2 中，编码智能体（`claude`、`codex` 与 Gemini Antigravity `agy`）**直接在各轨道独立的 worktree 中编辑代码、运行定向测试并在轨道分支提交**（不再使用只读 JSON 文件内容提案）。交互式会话与非 LLM 并行驱动共享同一个确定性状态评估器（`todo-flow next`）：
+
+```sh
+todo-flow next --track TRACK_ID
+todo-flow verify TRACK_ID [--cmd '["..."]' | --skip-reason "..."]
+todo-flow record-review TRACK_ID --file review.json
+todo-flow land TRACK_ID
+todo-flow triage TRACK_ID --file triage.json
+todo-flow sync-local TRACK_ID
+todo-flow cleanup TRACK_ID
+todo-flow complete TRACK_ID
+```
+
+对于 **Gemini Antigravity (`agy`)**，技能安装到 `.agents/skills`，Orca 会话使用 `agy -i`（支持 `--model`、`--effort`、`--mode`）交互启动；无 Orca 或指定 `--launcher headless` 时使用 `agy -p` 并记录明确的回退原因。
 
 ## 项目状态与语言
 

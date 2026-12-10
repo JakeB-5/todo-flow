@@ -4,7 +4,7 @@
 
 [README](README.ko.md) · [에이전트 설치](AGENT_INSTALL.ko.md) · [운영](OPERATIONS.ko.md) · [업데이트](UPDATES.ko.md)
 
-<!-- translation-source: DEMO.md; source-sha256: 181597c84a147f8b0a8c41d739588656e153da14097006b5d541e294a88fe283; status: translated -->
+<!-- translation-source: DEMO.md; source-sha256: 4a7406edc5e1cd6be6d6099c57925f38d5b2821e15ba95a9c9d4d7d8a96c7bc0; status: translated -->
 
 ## 이 저장소의 실제 설정
 
@@ -96,13 +96,11 @@ trackrun retry-backoff request-error-message
 
 완료된 실행에서 생성한 worktree 11개와 워커 터미널 14개는 이후 정리되었으며, 기존 증거 파일 466개와 모든 로컬 브랜치의 끝 커밋은 보존되었습니다. 이어 별도의 [정리 수명주기 작업(PR #8)](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/pull/8)이 실제 Codex 워커로 완료되었습니다. 통합과 triage 후 생성한 worktree 3개와 워커 터미널 4개가 자동으로 제거되어 기본 체크아웃과 보존된 증거만 남았습니다. 워크플로가 [Issue #7](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/issues/7)을 닫았습니다.
 
-다음 명령은 **공개 저장소와 실제 이슈·PR·모델 호출·병합을 생성합니다**. 이 외부 실험을 의도한 경우에만 본인 계정과 새 테스트 디렉터리로 실행하세요.
+모델 호출이나 원격 쓰기 없이 V2가 Claude Code, Codex, Gemini (`agy`) 병렬 실행을 어떻게 계획하는지 확인하려면 로컬 일회용 픽스처에서 드라이런을 실행하세요:
 
 ```sh
-uv run python scripts/parallel_smoke.py \
-  --worker codex --launcher orca --register-orca --exercise-triage \
-  --create-public YOUR_ACCOUNT/NEW_TEST_REPOSITORY \
-  --root /absolute/new-test-directory
+todo-flow --state /absolute/new-test-state init --repo /absolute/new-test-repo --provider auto
+todo-flow --state /absolute/new-test-state trackrun TRACK_ID --dry-run
 ```
 
-이 방식은 실행 중인 로컬 Orca 앱에도 일회용 fixture를 등록하며 실제 터미널이 필요합니다. 화면 없는 실행에는 `--launcher headless`를 사용하고 `--register-orca`를 제외하세요. 스크립트는 검토 가능한 HTML 계획을 등록합니다. 결과 보고서에는 실제 트랙, 원격 산출물, 워커 실행의 시간 중첩, 터미널 영수증, 입력 크기가 기록됩니다. 최초 실패, 복구, 새 실행 결과는 구분하여 보존하세요. 실험 범위는 [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance)을 참고하세요.
+실제 외부 수용 테스트를 실행할 때는 일회용 공개 저장소에서 `todo-flow trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --launcher auto`(Orca 외부에서는 `--launcher headless`)를 사용하세요. 실험 경계는 [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance)을 참고하세요.

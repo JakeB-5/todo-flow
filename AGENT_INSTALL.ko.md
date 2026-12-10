@@ -4,7 +4,7 @@
 
 [README](README.ko.md) · [운영](OPERATIONS.ko.md) · [업데이트](UPDATES.ko.md) · [데모](DEMO.ko.md)
 
-<!-- translation-source: AGENT_INSTALL.md; source-sha256: 91a1c6b7bd92fffce08b72274b66cfd8aa79147fa24d24cf049ce5c283855ed8; status: translated -->
+<!-- translation-source: AGENT_INSTALL.md; source-sha256: 258cc8a94ca48c3413ed428f54c8eb04e355a0016b7b51bf501f91fa6525a18c; status: translated -->
 
 사용자가 요청한 범위를 따르세요. 기존 설치, 설정과 권한을 재사용하세요. 이 문서 자체는 작업 실행이나 변경 사항의 랜딩을 허가하지 않습니다. 승인된 되돌릴 수 있는 준비를 완료하고, 빠진 결정이나 사용자가 직접 해야 하는 인증만 요청하세요.
 
@@ -29,86 +29,68 @@ Claude 세션은 `.claude/skills`를 사용하세요. 별도 셸 호출 사이�
 
 ## 2. 도구와 인증 준비
 
-Python 3.11 이상, uv, Git, 선택한 인증된 Claude/Codex CLI를 확인하세요. GitHub 연동에는 인증된 `gh`와 실제 대상 원격에 대한 접근 권한도 필요합니다. 사용자 요청에 근거가 없다면 모델을 바꾸지 마세요. 자격 증명을 문서, 설정과 출력에 넣지 마세요.
+Python 3.11+, uv, Git과 인증된 코딩 에이전트 CLI(**Claude Code(`claude`)**, **Codex(`codex`)**, 또는 **Gemini Antigravity(`agy`)**)를 확인합니다. GitHub PR 연동에는 인증된 `gh`가 필요합니다. Orca CLI는 선택 사항입니다(실행 중이면 자동 우선 사용, 없으면 일반 `git worktree`로 어디서나 동작). `todo-flow doctor`로 환경을 점검합니다. 자격 증명은 문서·설정·출력에 남기지 마세요.
 
-릴리스를 새로 설치할 때는 체크아웃이 필요하지 않습니다.
-
-```sh
-uv tool install https://github.com/JakeB-5/todo-flow/releases/download/v0.0.9/todo_flow-0.0.9-py3-none-any.whl
-export PATH="$(uv tool dir --bin):$PATH"
-todo-flow --version
-trackrun --version
-```
-
-공식 저장소는 [https://github.com/JakeB-5/todo-flow](https://github.com/JakeB-5/todo-flow)이며, 릴리스 파일과 체크섬은 [GitHub Releases](https://github.com/JakeB-5/todo-flow/releases)에 있습니다. 소스 개발을 요청받았다면 TODO Flow 체크아웃에서 설치하세요.
+소스 또는 공개 릴리스 휠로 설치합니다:
 
 ```sh
 cd "$FLOW_SOURCE"
 uv sync --frozen
 uv tool install .
 export PATH="$(uv tool dir --bin):$PATH"
-todo-flow --help
-trackrun --help
+todo-flow --version
+trackrun --version
+todo-flow doctor
 ```
 
-호환되는 기존 설치를 재사용하세요. 재설치 전에 PATH를 진단하세요. 공유 엔진을 교체하기 전에 실행 중인 다른 프로젝트를 고려하세요. 문서에 명시된 GitHub 릴리스 wheel을 사용하고, 다른 인덱스의 동명 패키지가 이 프로젝트라고 가정하지 마세요.
+공식 저장소는 [https://github.com/JakeB-5/todo-flow](https://github.com/JakeB-5/todo-flow)이며 배포 파일과 체크섬은 [GitHub Releases](https://github.com/JakeB-5/todo-flow/releases)에 있습니다.
 
-`0.0.2`는 필요할 때 파일을 읽는 기능과 터미널을 우선하는 워커를 추가합니다. 기존 `0.0.1` 설치에서 이 기능을 쓰려면 엔진과 프로젝트 스킬을 업데이트해야 합니다. [업데이트 안내](UPDATES.ko.md)를 따르세요. 새 런처의 기본값은 `auto`입니다. Orca, 설정된 터미널 또는 기존 tmux를 사용하고, 그다음 headless로 실행합니다. 워커가 자동으로 동작한다는 이유만으로 headless를 강제하지 마세요. [워커 실행](OPERATIONS.ko.md#worker-context-and-terminal-launchers)을 참고하세요.
-
-`0.0.3`은 통합 수정을 현재 기준 브랜치에 연결하고 랜딩 전에 새로운 검증과 독립 리뷰를 요구합니다. 이 수정을 적용하려면 공유 엔진을 업그레이드하세요. [수정 동작](OPERATIONS.ko.md#review-landing-and-completion)을 참고하세요.
-
-`0.0.9`에는 제안 커밋 격리, 정확한 후보 체크아웃 확인, 선언된 검증 입력의 동일성 확인, 영속적인 프로세스 정리, 개수 제한 없는 실행별 터미널 정리와 네이티브 Orca/Codex 세션 지원이 포함됩니다. 워커에는 기본 시간 제한이 없습니다. 네이티브 사이드바 상태, 진행 중 실행 취소와 소유권이 검증된 워크트리 정리는 소유권 경계를 유지합니다. 체크아웃의 기존 수동 변경 사항은 보존되며 복구 결정이 필요할 수 있습니다. 자동으로 초기화하거나 스테이징하지 마세요.
+버전 `2.0.0`(V2)은 v1의 읽기 전용 JSON 파일 제안 호스트 엔진을 각 트랙의 독립 워크트리에서 직접 편집·검증·커밋하는 직접 실행 워커와 공유 결정론적 상태 머신(`todo-flow next`)으로 교체하고, Claude Code·Codex와 함께 **Gemini Antigravity(`agy`)**를 1급 지원합니다. 기존 `format: 1` 상태 디렉터리는 손대지 않고 감지해 보호하므로 v1에서 올라올 때는 새 V2 상태 디렉터리를 초기화하세요. [업데이트 안내](UPDATES.ko.md), [워커 실행](OPERATIONS.ko.md#worker-context-and-terminal-launchers), [랜딩·복구 동작](OPERATIONS.ko.md#review-landing-and-completion)을 참고하세요.
 
 ## 3. 프로젝트 설정
 
-이미 초기화되어 있다면 기존 상태 설정을 읽고 워커, 언어, 검증, 범위와 엔드포인트를 재사용하세요. 실행 중에 `init`을 다시 실행하거나 실행 설정을 수정하지 마세요.
+이미 초기화되어 있다면 `STATE/config.json`을 읽고 재사용합니다. 실행 중에는 `init`을 다시 돌리지 마세요.
 
-새 프로젝트에서는 실제 프로젝트에서 값을 확인하세요.
+새 프로젝트는 실제 저장소 값으로 초기화합니다:
 
 | 설정 | 출처 |
 |---|---|
-| `--repo`, `--state` | 대상 Git 루트와 별도의 프로젝트 정본 상태 |
-| `--language en`, `--language ko`, `--language ja`, `--language zh-CN` | 사용자가 선택한 주 언어 |
-| `--base`, 선택 사항인 `--github` | 실제 원격/기준 브랜치와 GitHub 소유자/저장소 |
-| `--worker` | 사용자가 선택했거나 사용할 수 있는 인증된 Claude/Codex CLI |
-| `--verify` | 실제로 동작하는 기존 검증 명령을 JSON argv로 표현한 값 |
-| `--context`, `--write` | `0.0.2`의 탐색 힌트(`0.0.1`에서는 스냅샷 선택)와 승인된 쓰기 패턴 |
-| 엔드포인트 | 기본값은 `review`. 랜딩이 이미 승인됐다면 `--endpoint land --allow-land` 사용 |
+| `--repo`, `--state` | 대상 Git 루트와 별도 V2 상태 디렉터리 |
+| `--language en\|ko\|ja\|zh-CN` | 사용자가 선택한 기본 언어 |
+| `--base`, 선택 `--github` | 기준 브랜치와 선택 GitHub `OWNER/REPO` |
+| `--provider auto\|claude\|codex\|agy\|command` | 기본 코딩 에이전트 CLI |
+| `--launcher auto\|orca\|git\|headless` | 워크트리·세션 백엔드 (`auto`는 Orca 우선, 없으면 `git worktree`) |
+| `--verify` | exact-HEAD 검증용 JSON argv 배열(반복 가능) |
+| `--endpoint review\|land\|done` | 목표 완료 경계 (기본값 `done`) |
 
-검증 명령을 설정하기 전에 실행하세요. 기존 실패를 숨기지 말고 보고하세요. 비밀 파일은 제외하세요. 실행에는 초기 커밋, Git 작성자 정보와 `origin`이 필요합니다. 이를 포함하는 요청 없이 누락된 원격을 새로 만들거나, 무관한 작업을 커밋하거나, 이력을 초기화하지 마세요.
-
-Python 프로젝트 예시입니다. 값과 언어를 바꾸세요.
+Python 프로젝트 예시:
 
 ```sh
 todo-flow --state "$FLOW_STATE" init \
-  --repo "$FLOW_PROJECT" --base main --worker codex --language en \
-  --verify '["python3","-m","unittest","discover","-v"]' \
-  --write 'src/*.py' --write 'tests/*.py' \
-  --context 'src/*.py' --context 'tests/*.py' --context README.md
+  --repo "$FLOW_PROJECT" --base main --provider auto --language ko \
+  --verify '["python3","-m","unittest","discover","-v"]'
 ```
-
-지원되는 GitHub 어댑터를 사용할 때만 `--github OWNER/REPOSITORY`를 추가하세요. Forgejo와 여러 저장소를 묶은 전달은 구현되어 있지 않습니다. 프로젝트의 기존 정책이나 로컬 Git 제외 설정으로 런타임 기록이 실수로 커밋되지 않게 보호하세요. 이미 버전 관리 중인 트랙 원장을 추적 해제하지 마세요.
 
 ## 4. 스킬 설치와 대시보드 열기
 
 ```sh
-todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS"
+# Claude Code(.claude/skills) 및 Codex · Gemini agy(.agents/skills) 일괄 설치
+todo-flow --state "$FLOW_STATE" install-skills --agent all
+# 또는 특정 프로바이더만 지정:
+todo-flow --state "$FLOW_STATE" install-skills --agent agy
 todo-flow --state "$FLOW_STATE" serve --port 8765
 ```
 
-설치기는 기존 디렉터리를 보존하고 각 설치된 스킬의 `project.json`에 언어와 상태를 기록합니다. 초기화된 프로젝트의 언어를 상속합니다. 독립 설치는 `--language en|ko|ja|zh-CN`을 지원하며, 초기화된 프로젝트와 충돌하는 명시적 값은 거부합니다. 충돌 하나를 해결하려고 스킬 디렉터리 전체를 교체하지 마세요. 기존 설치에서는 `update-skills --target PATH --dry-run`으로 충돌을 검토한 뒤 요청된 업데이트 범위 안에서만 적용하세요. 매니페스트 인수와 롤백은 [UPDATES.ko.md](UPDATES.ko.md)를 참고하세요.
+설치기는 기존 디렉터리를 보존하고, `--alias ROLE=NAME` 없이는 비관리 동명 스킬을 덮어쓰지 않으며, 각 스킬의 `project.json`에 상태 경로와 언어를 기록합니다. 업데이트 시에는 `todo-flow update-skills --target PATH --dry-run`으로 먼저 충돌을 확인하세요. 백업과 롤백은 [UPDATES.ko.md](UPDATES.ko.md)를 참고하세요.
 
 <a id="coexist-with-occupied-skill-names"></a>
 
 ### 이미 사용 중인 스킬 이름과 공존
 
-충돌이 없다면 기존 아홉 이름을 모두 유지하세요. `todo`, `track-picks`, `trackrun`, `track-run`, `watchlist`, `track-work`, `track-review`, `track-land`, `track-triage`입니다. 별칭은 이미 사용 중이면서 이 TODO Flow 설치가 소유하지 않는 정식 이름에만 사용할 수 있습니다. `todo-flow install-skills --help`에 `--alias`가 나오는지 확인하세요. 오래된 릴리스라면 승인된 설치/업데이트 절차를 통해 이 기능을 포함한 소스 빌드가 필요할 수 있습니다.
-
-먼저 대상을 조사하세요. 다음 예시는 다른 워크플로가 정확히 `todo`, `track-picks`, `track-run`, `watchlist`를 사용하고, 제안한 네 별칭은 모두 사용되지 않는다고 가정합니다. 실제 충돌에 대한 별칭만 포함하세요. Codex에는 `.agents/skills`, Claude에는 `.claude/skills`를 사용하세요.
+충돌이 없으면 V2 기본 스킬 이름(`todo`, `track-picks`, `trackrun`, `track-run`, `watchlist`, `track-work`, `track-review`, `track-land`, `track-triage`)을 유지하고, 이미 점유된 이름에만 `--alias ROLE=NAME`을 지정합니다:
 
 ```sh
-FLOW_SKILLS="$FLOW_PROJECT/.claude/skills"
-# Choose this separate STATE before initialization if another tool owns todo/.
+FLOW_SKILLS="$FLOW_PROJECT/.agents/skills"
 FLOW_STATE="$FLOW_PROJECT/todo-flow-state"
 todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS" \
   --alias todo=flow-todo \
@@ -116,34 +98,6 @@ todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS" \
   --alias track-run=flow-track-run \
   --alias watchlist=flow-watchlist
 ```
-
-초기화된 TODO Flow 프로젝트라면 기존 STATE를 유지하세요. 새 프로젝트라면 설치 전에 선택한 별도 STATE로 3단계를 실행하세요. 다른 도구의 상태 위에 초기화하지 마세요. 설치기는 그 도구의 `project.json`을 TODO Flow 컨텍스트로 가져오지 않습니다.
-
-별칭이 이미 사용 중이면 스킬 파일을 변경하기 전에 설치 전체가 실패합니다. 오류에는 역할과 진입점이 표시됩니다. 사용되지 않는 별칭이나 에이전트가 지원하는 별도 대상을 선택하세요. 기존 파일과 심볼릭 링크를 보존하세요. 다른 워크플로를 가져오기 위해 `--adopt`를 사용하지 마세요. 인수는 일치하는 구형 TODO Flow 번들에만 적용됩니다. 충돌이 없는 역할의 이름을 바꾸지 마세요.
-
-반환된 `entrypoints` 매핑(정식 역할 → 설치된 이름), `state`, `language`를 확인한 뒤 각 설치된 이름의 `SKILL.md`와 옆의 `project.json`을 읽으세요. 예시에서는 에이전트에 `flow-todo`, `flow-track-picks` 또는 `flow-watchlist`를 사용하도록 요청하세요. 원래 이름은 여전히 다른 워크플로의 것입니다. `flow-track-run`은 변경되지 않은 `trackrun` 스킬로 연결됩니다. 설치된 역할 표는 아홉 TODO Flow 역할을 모두 실제 진입점에 연결합니다. Claude에서는 대상 프로젝트에서 연 세션으로 이름을 확인하세요. 검색 결과가 갱신되지 않았다면 새 세션을 열거나 `.claude/skills/flow-todo/SKILL.md`를 명시적으로 읽으세요.
-
-별칭은 셸 명령을 바꾸지 않습니다. 계속 `todo-flow --state "$FLOW_STATE" ...`와 `trackrun --state "$FLOW_STATE" ACTUAL_TRACK_ID`를 사용하세요. 설치 매니페스트를 보존하세요. 업데이트는 `--alias`를 반복하지 않아도 저장된 매핑을 재사용합니다.
-
-```sh
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS" --dry-run
-# After reviewing the plan and resolving any conflicts:
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS"
-# Only when an interrupted update is reported:
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS" --recover
-# To undo a completed update, use its actual returned backup ID:
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS" --rollback BACKUP_ID
-```
-
-위 명령은 먼저 계획과 충돌을 검토한 뒤 적용합니다. 중단된 업데이트가 보고된 경우에만 `--recover`를 사용하세요. 완료된 업데이트를 되돌리려면 실제로 반환된 백업 ID를 사용하세요.
-
-번들 파일이 바뀌지 않았다면 로컬 수정은 보존됩니다. 로컬과 번들이 동시에 바뀌면 조정을 위해 업데이트 전체를 중단합니다. 롤백은 이후의 수정을 버리는 대신 거부합니다. 복구와 롤백은 백업에서 소유한 파일, 매핑과 컨텍스트를 복원하며 다른 워크플로를 관리하지 않습니다. 알 수 없는 매니페스트 형식은 거부됩니다. 이 검사를 우회하려고 매니페스트를 삭제하지 마세요.
-
-`tests/test_skill_coexistence_bundle.py`의 일곱 회귀 테스트는 `.agents/skills`와 `.claude/skills` 양쪽에서 실제 아홉 스킬 번들의 일회용 복사본을 사용합니다. 기존 기본 이름 유지, 동시 충돌 네 건, 이미 사용 중인 별칭 거부, 기존 파일과 심볼릭 링크, 설치된 frontmatter, 역할 링크, 템플릿 바이트, STATE와 CLI 예시 보존을 확인합니다. 별칭 업데이트 테스트는 로컬 수정, 기준선과 매핑 유지, 전체 업데이트 충돌 거부, 중단 복구, 롤백과 알 수 없는 매니페스트 형식을 확인합니다. `uv run python -m unittest discover -s tests -p 'test_skill_coexistence_bundle.py' -v`로 실행하고 평가 중인 후보의 실제 결과를 보고하세요. 통과는 파일시스템 배치와 메타데이터의 증거입니다. 이 테스트는 Claude를 시작하거나 세션의 스킬 검색을 조사하거나 모델을 호출하지 않습니다. 실제 Claude 검색과 모델 호출은 별도로 보고해야 하며, 이 fixture가 이를 수행하거나 암시하지 않습니다.
-
-대시보드는 지속적으로 유지되는 터미널/프로세스에서 실행하세요. 포트가 사용 중이라면 무관한 서버를 종료하지 말고 빈 포트를 사용하세요. 실제 URL, 프로젝트와 기본 언어를 확인하세요. 표시 언어 전환은 브라우저 로컬이며 프로젝트별로 적용됩니다. 워커 언어를 바꾸거나 과거 문서를 번역하지 않습니다.
-
-현재 에이전트 세션이 새 스킬을 찾지 못한다면 설치된 `SKILL.md`를 직접 읽고 검색을 위해 새 세션이 필요한지 설명하세요.
 
 ## 5. 첫 실제 요구 등록
 

@@ -4,7 +4,7 @@
 
 [README](README.ko.md) · [에이전트 설치](AGENT_INSTALL.ko.md) · [운영](OPERATIONS.ko.md) · [데모](DEMO.ko.md)
 
-<!-- translation-source: UPDATES.md; source-sha256: e0039bd400632ee32c96480283835c0299cdb8669c58e31925ead1e79af4c06c; status: translated -->
+<!-- translation-source: UPDATES.md; source-sha256: 690b9bf008a1b442172d5ddae9c1c1fe05117d56f4b3760d9e455c1b06ffebfb; status: translated -->
 
 공유 엔진을 한 번 업데이트한 뒤 각 프로젝트에 설치된 스킬을 업데이트합니다. 프로젝트 문서와 실행 기록은 기존 상태 디렉터리에 남습니다. 업데이트는 프로젝트를 다시 초기화하거나 대기 중인 작업을 시작하지 않습니다.
 
@@ -189,7 +189,7 @@ todo-flow --state /absolute/project/todo update-skills \
   --target /absolute/project/.agents/skills --recover
 ```
 
-엔진 교체 전에 명령은 절대 경로로 된 **기본 Python + 복구 실행기 명령**을 출력합니다. 그 줄을 보관하세요. 실행기는 교체되는 환경 밖의 `TODO_FLOW_HOME/engine-updates/ID/engine_updates.py`에 있습니다. 업데이트 도중 CLI 진입점이 사라졌다면 출력된 명령에 `--recover`를 붙여 실행하세요. 영속적인 영수증을 사용해 이전 설치를 복원하며 실행 중인 대시보드나 모델은 필요하지 않습니다.
+엔진 교체 전에 명령은 절대 경로로 된 **기본 Python + 복구 실행기 명령**을 출력합니다. 그 줄을 보관하세요. 실행기는 교체되는 환경 밖의 `TODO_FLOW_HOME/engine-updates/ID/upgrade.py`에 있습니다. 업데이트 도중 CLI 진입점이 사라졌다면 출력된 명령에 `--recover`를 붙여 실행하세요. 영속적인 영수증을 사용해 이전 설치를 복원하며 실행 중인 대시보드나 모델은 필요하지 않습니다.
 
 영수증, 변경 불가능한 이전 사본과 교체되어 옮겨진 디렉터리는 점검용으로 보존합니다. 로컬 경로와 사용자 정의 스킬 내용이 포함될 수 있으므로 Git과 공개 보고에 넣지 마세요. 자동 보존 기간 정리는 아직 구현되지 않았습니다. 복구를 우회하려고 pending 표시를 수동으로 제거하지 마세요.
 

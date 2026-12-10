@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "todo-flow"
-version = "0.1.2"
-description = "Durable TODO work requests, replaceable agents, and observable delivery"
+version = "2.0.0"
+description = "Thin deterministic workflow spine for parallel coding agents across Claude Code, Codex, and Gemini (agy)"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
