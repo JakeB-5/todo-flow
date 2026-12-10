@@ -130,11 +130,16 @@ class TestV2SkillsWebAndCli(unittest.TestCase):
 
             tracks = json.loads(urlopen(f"{base}/api/tracks").read())
             self.assertEqual(tracks["items"][0]["id"], "dash-1")
+            self.assertEqual(tracks["items"][0]["delivery"]["phase"], "pending")
+            self.assertEqual(tracks["items"][0]["area"], "ui")
 
             detail = json.loads(urlopen(f"{base}/api/tracks/dash-1").read())
             self.assertEqual(detail["documentView"]["url"], "/documents/dash-1/1/index.html")
             doc_html = urlopen(f"{base}{detail['documentView']['url']}").read().decode("utf-8")
             self.assertIn("Title dash-1", doc_html)
+
+            task_detail = json.loads(urlopen(f"{base}/api/tasks/next-dash-1").read())
+            self.assertEqual(task_detail["task"]["track"], "dash-1")
 
             # POST without token is forbidden
             req_no_tok = Request(

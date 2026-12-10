@@ -1,5 +1,6 @@
 """First-class coding agent providers: Claude Code, Codex, Gemini Antigravity (agy), and custom."""
 
+import json
 from dataclasses import dataclass
 from pathlib import Path
 import shlex
@@ -143,6 +144,9 @@ def build_headless_argv(
     model: str | None = None,
     effort: str | None = None,
     mode: str | None = None,
+    add_dirs: list[Path | str] | None = None,
+    read_only: bool = False,
+    auto_approve: bool = False,
     command_template: list[str] | None = None,
 ) -> list[str]:
     """Build a non-interactive fallback argv when interactive Orca sessions are unavailable."""
@@ -151,12 +155,38 @@ def build_headless_argv(
             raise ValueError("Custom provider 'command' requires a command template")
         return [part.replace("{prompt}", prompt) for part in command_template]
 
+    extra_dirs = [str(Path(d).resolve()) for d in (add_dirs or [])]
+
     if provider == "claude":
         argv = ["claude", "-p", prompt]
         if model:
             argv += ["--model", model]
         if effort:
             argv += ["--effort", effort]
+        if read_only:
+            argv += [
+                "--disallowedTools",
+                "Edit",
+                "Write",
+                "--allowedTools",
+                "Read",
+                "Grep",
+                "Glob",
+                "Bash(git diff*)",
+                "Bash(git log*)",
+                "Bash(git show*)",
+                "Bash(git status*)",
+                "Bash(git rev-parse*)",
+                "Bash(todo-flow *)",
+            ]
+        elif auto_approve:
+            argv.append("--dangerously-skip-permissions")
+        else:
+            perm = mode or "acceptEdits"
+            if perm:
+                argv += ["--permission-mode", perm]
+        for directory in extra_dirs:
+            argv += ["--add-dir", directory]
         return argv
 
     if provider == "codex":
@@ -165,6 +195,8 @@ def build_headless_argv(
             argv += ["--model", model]
         if effort:
             argv += ["-c", f'model_reasoning_effort="{effort}"']
+        if auto_approve and not read_only:
+            argv.append("--full-auto")
         argv.append(prompt)
         return argv
 
@@ -174,8 +206,12 @@ def build_headless_argv(
             argv += ["--model", model]
         if effort:
             argv += ["--effort", effort]
-        if mode:
-            argv += ["--mode", mode]
+        if auto_approve and not read_only:
+            argv.append("--dangerously-skip-permissions")
+        else:
+            argv += ["--mode", mode or "auto"]
+        for directory in extra_dirs:
+            argv += ["--add-dir", directory]
         return argv
 
     raise ValueError(f"Unsupported provider: {provider!r}")
@@ -225,10 +261,12 @@ def build_reviewer_prompt(
     model: str | None,
     language: str,
 ) -> str:
-    """Path-based prompt for an independent exact-HEAD reviewer session."""
+    """Path-based prompt for an independent read-only exact-HEAD reviewer session."""
     doc_path = state_dir / "tracks" / track_id / "document.json"
     verify_path = state_dir / "tracks" / track_id / "verification.json"
-    review_out = state_dir / "tracks" / track_id / f"review-draft-{head[:8]}.json"
+    reviewer_json = json.dumps(
+        {"provider": provider, "model": model, "independent": True}, ensure_ascii=False
+    )
     return (
         f"You are an independent reviewer for TODO Flow track '{track_id}'.\n"
         f"- Worktree (read-only review; do not edit code): {worktree}\n"
@@ -239,12 +277,20 @@ def build_reviewer_prompt(
         f"Instructions:\n"
         f"1. Inspect the exact diff against the base branch, every acceptance condition ID, and "
         f"the verification receipt.\n"
-        f"2. Write a JSON review object to {review_out} with keys: head, documentRevision, "
-        f"verdict (met|unmet|cannot-assess), summary, counts ({{p0,p1,p2,p3}}), "
-        f"conditions ([{{id,verdict,evidence}}]), findings ([{{observation,evidence,severity,scope}}]), "
-        f"and reviewer ({{provider: {provider!r}, model: {model!r}, independent: true}}).\n"
-        f"3. Submit it via:\n"
-        f"   todo-flow --state {shlex.quote(str(state_dir))} record-review {track_id} "
-        f"--file {shlex.quote(str(review_out))}\n"
-        f"4. Never modify repository files or push commits during review."
+        f"2. Submit a valid JSON review object via stdin (do not create or edit any files):\n"
+        f"   todo-flow --state {shlex.quote(str(state_dir))} record-review {track_id} --stdin <<'EOF'\n"
+        f"   {{\n"
+        f'     "head": "{head}",\n'
+        f'     "documentRevision": 1,\n'
+        f'     "verdict": "met",\n'
+        f'     "summary": "...",\n'
+        f'     "counts": {{"p0": 0, "p1": 0, "p2": 0, "p3": 0}},\n'
+        f'     "conditions": [{{"id": "...", "verdict": "met", "evidence": "..."}}],\n'
+        f'     "findings": [],\n'
+        f'     "reviewer": {reviewer_json}\n'
+        f"   }}\n"
+        f"   EOF\n"
+        f"   (Use the actual documentRevision from document.json, verdict in met|unmet|cannot-assess, "
+        f"and every registered condition ID.)\n"
+        f"3. Never modify repository files or push commits during review."
     )

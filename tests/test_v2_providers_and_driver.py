@@ -79,7 +79,7 @@ class TestV2ProvidersAndDriver(unittest.TestCase):
         )
 
         agy_p = providers.build_headless_argv(
-            "agy", "do work", model="gemini-pro", effort="medium", mode="auto"
+            "agy", "do work", model="gemini-pro", effort="medium", add_dirs=[self.root]
         )
         self.assertEqual(
             agy_p,
@@ -95,8 +95,27 @@ class TestV2ProvidersAndDriver(unittest.TestCase):
                 "medium",
                 "--mode",
                 "auto",
+                "--add-dir",
+                str(self.root.resolve()),
             ],
         )
+
+        claude_p = providers.build_headless_argv("claude", "fix bug", effort="medium")
+        self.assertEqual(
+            claude_p,
+            ["claude", "-p", "fix bug", "--effort", "medium", "--permission-mode", "acceptEdits"],
+        )
+
+        agy_auto = providers.build_headless_argv("agy", "do work", auto_approve=True)
+        self.assertIn("--dangerously-skip-permissions", agy_auto)
+        agy_ro = providers.build_headless_argv("agy", "review", read_only=True, auto_approve=True)
+        self.assertNotIn("--dangerously-skip-permissions", agy_ro)
+        claude_ro = providers.build_headless_argv(
+            "claude", "review", read_only=True, auto_approve=True
+        )
+        self.assertIn("--disallowedTools", claude_ro)
+        self.assertIn("Bash(todo-flow *)", claude_ro)
+        self.assertNotIn("--dangerously-skip-permissions", claude_ro)
 
         claude_i = providers.build_interactive_argv(
             "claude", "fix bug", model="opus", effort="high"

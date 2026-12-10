@@ -4,13 +4,14 @@ User-visible behavior, compatibility, important fixes and repository changes. Th
 
 ## Unreleased
 
-## 2.0.0 — V2 Redesign (Direct-Execution Workers, Thin Deterministic Spine, Gemini `agy`)
+## 2.0.0 — 2026-12-11
 
 - **Architectural reset (Option A)**: Replaced the v1 read-only JSON file-proposal host engine (~18k LOC across 80 modules) with a lean deterministic workflow spine (~5k LOC across 19 modules). Coding agents now work directly inside their isolated track worktrees—editing files, running focused tests locally, iterating quickly, and committing on track branches.
-- **Shared deterministic state machine (`todo-flow next --track ID`)**: One read-only evaluator powers both single-track skill sessions and the non-LLM parallel driver (`prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → complete → done`), with bounded `max_review_rounds` escalation to `awaiting-decision`.
+- **Shared deterministic state machine (`todo-flow next --track ID`)**: One read-only evaluator powers both single-track skill sessions and the non-LLM parallel driver (`prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → complete → done`), with bounded `max_review_rounds` escalation to `awaiting-decision` and automatic `git merge --abort` protection on landing conflicts.
 - **First-class Gemini Antigravity CLI (`agy`) support** alongside Claude Code (`claude`) and Codex (`codex`), plus custom `--provider command`:
   - `install-skills --agent agy|claude|codex|all` installs to `.agents/skills` (shared by `agy` and `codex`) and `.claude/skills` (`claude`), preserving coexistence aliases (`--alias ROLE=NAME`).
-  - Interactive launch via `agy -i` (`--model`, `--effort`, `--mode`) in Orca terminals, with explicit headless fallback (`agy -p`) when Orca is unavailable.
+  - Interactive launch via `agy -i` (`--model`, `--effort`, `--mode`) in Orca terminals, with explicit headless fallback (`agy -p --mode auto --add-dir ...`, plus opt-in `--auto-approve` for unattended headless worktrees).
+  - Strictly read-only headless review sessions (`--disallowedTools Edit Write` for Claude, `--stdin` review submission without temporary files).
 - **Orca-first, plain `git worktree` baseline**: Automatically uses managed Orca worktrees and visible interactive agent sessions when Orca is running, and cleanly falls back to plain `git worktree` anywhere Orca is absent, with verified removal in both Git and Orca inventories.
 - **Preserved quality and safety invariants**: Exact-HEAD verification receipts (with reuse on unchanged trees and honest `--skip-reason` omission), independent exact-HEAD review with contradiction guards, single-writer landing, atomic post-landing triage (in-scope defects cannot escape to follow-up tracks or watches), safe `git pull --ff-only` primary checkout sync, 4-language loopback dashboard (`en`, `ko`, `ja`, `zh-CN`), rich HTML/Markdown track documents, and guarded `uv tool` upgrades with standalone rollback (`upgrade.py`).
 - **Breaking state format (`format: 2`)**: V2 detects legacy v1 `.catalog.json` (`format: 1`) state directories and refuses silent corruption, instructing users to preserve/archive v1 state and initialize a fresh v2 state directory.

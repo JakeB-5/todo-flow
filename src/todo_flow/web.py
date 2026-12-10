@@ -119,6 +119,8 @@ def serve(store: Store, port: int = 8765) -> None:
                         result = dashboard.decisions(**params)
                     elif path == "/api/events":
                         result = dashboard.events(**params)
+                    elif path.startswith("/api/tasks/"):
+                        result = dashboard.task(unquote(path.split("/")[-1]))
                     elif path == "/api/watches":
                         result = dashboard.watches(**params)
                     else:

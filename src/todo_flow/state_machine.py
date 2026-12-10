@@ -252,10 +252,18 @@ def land_track(store: Store, track_id: str, *, merge_method: str = "merge") -> d
                 )
             if not git_ops.is_clean(repo):
                 raise Conflict("Primary checkout has uncommitted changes; preserving user edits")
-            git_ops.git(
-                ["merge", "--no-ff", head, "-m", f"Merge track '{track_id}' ({head[:8]})"],
-                repo,
-            )
+            try:
+                git_ops.git(
+                    ["merge", "--no-ff", head, "-m", f"Merge track '{track_id}' ({head[:8]})"],
+                    repo,
+                )
+            except git_ops.GitError as error:
+                git_ops.run_cmd(["git", "merge", "--abort"], cwd=repo, check=False)
+                raise Conflict(
+                    f"Merge conflict landing '{track_id}' ({head[:8]}) onto '{base}'; "
+                    f"merge '{base}' into '{meta.get('branch')}' inside the track worktree, "
+                    f"re-verify, and review again. Details: {error}"
+                ) from error
             merged_sha = git_ops.head_sha(repo, base)
             local_sync = {
                 "synced": git_ops.is_ancestor(repo, head, merged_sha),

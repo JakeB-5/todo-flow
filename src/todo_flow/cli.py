@@ -69,6 +69,11 @@ def _add_trackrun_args(parser: argparse.ArgumentParser) -> None:
         "--dry-run", action="store_true", help="Inspect next actions without launching"
     )
     parser.add_argument(
+        "--auto-approve",
+        action="store_true",
+        help="Explicitly auto-approve headless worker tool permissions inside isolated worktrees",
+    )
+    parser.add_argument(
         "--command-template",
         help="JSON argv array containing '{prompt}' when using --provider command",
     )
@@ -388,6 +393,7 @@ def _dispatch(args: argparse.Namespace) -> dict | None:
             endpoint=args.endpoint or cfg.get("endpoint", "done"),
             jobs=args.jobs,
             dry_run=args.dry_run,
+            auto_approve=args.auto_approve,
             command_template=tpl,
         )
 

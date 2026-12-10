@@ -62,12 +62,15 @@ def _launch_in_orca(
 def _run_headless(
     *,
     worktree: Path,
+    state_dir: Path,
     log_path: Path,
     provider_name: str,
     prompt: str,
     model: str | None,
     effort: str | None,
     mode: str | None,
+    read_only: bool = False,
+    auto_approve: bool = False,
     command_template: list[str] | None,
     fallback_reason: str | None,
 ) -> dict:
@@ -78,6 +81,9 @@ def _run_headless(
         model=model,
         effort=effort,
         mode=mode,
+        add_dirs=[state_dir],
+        read_only=read_only,
+        auto_approve=auto_approve,
         command_template=command_template,
     )
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -138,6 +144,7 @@ def advance_track(
     launcher: str = "auto",
     endpoint: str | None = None,
     dry_run: bool = False,
+    auto_approve: bool = False,
     command_template: list[str] | None = None,
     max_steps: int = 8,
 ) -> dict:
@@ -253,12 +260,15 @@ def advance_track(
             log_path = store.path / "logs" / track_id / f"{role}-{uid('run')}.log"
             launch = _run_headless(
                 worktree=wt_path,
+                state_dir=store.path,
                 log_path=log_path,
                 provider_name=provider_name,
                 prompt=prompt,
                 model=chosen_model,
                 effort=chosen_effort,
                 mode=mode,
+                read_only=(role == "review"),
+                auto_approve=auto_approve,
                 command_template=command_template,
                 fallback_reason=fallback_reason,
             )
@@ -295,6 +305,7 @@ def run_tracks(
     endpoint: str | None = None,
     jobs: int = 2,
     dry_run: bool = False,
+    auto_approve: bool = False,
     command_template: list[str] | None = None,
 ) -> dict:
     """Execute explicitly selected tracks in parallel up to `jobs`, sharing next_action()."""
@@ -342,6 +353,7 @@ def run_tracks(
                 launcher=launcher,
                 endpoint=endpoint,
                 dry_run=dry_run,
+                auto_approve=auto_approve,
                 command_template=command_template,
             ): tid
             for tid in track_ids

@@ -394,7 +394,7 @@ async function showEvidence(kind,force=false) {
   }catch(e){if(currentDetail?.id===t.id)$('evidence-'+kind).innerHTML=`<p class="subtle">${tr("Could not load evidence: ")}${esc(e.message)}</p>`;}
 }
 function renderWatch(data) {
-  $('watchView').innerHTML=`<div class="watch-grid">${data.items.map(w=>`<div class="panel"><div class="section-heading">${badge(w.status)}<span class="subtle">${date(w.created)}</span></div><h2>${esc(w.body.observation)}</h2><p>${tr("Why deferred")} · ${esc(w.body.reason)}</p><p>${tr("Recheck trigger")} · ${esc(w.body.trigger)}</p><div class="quiet">${tr("Next action")} · ${esc(w.body.next_action)}</div><a class="section-link" href="#track/${encodeURIComponent(w.track)}">${esc(w.track)} →</a></div>`).join('')||`<div class="panel empty"><strong>${tr("No open watches")}</strong>${tr("Conditional observations appear here with their next actions.")}</div>`}</div>`;
+  $('watchView').innerHTML=`<div class="watch-grid">${data.items.map(w=>`<div class="panel"><div class="section-heading">${badge(w.status)}<span class="subtle">${date(w.created)}</span></div><h2>${esc(w.body.observation)}</h2><p>${tr("Why deferred")} · ${esc(w.body.reason)}</p><p>${tr("Recheck trigger")} · ${esc(w.body.trigger)}</p><div class="quiet">${tr("Next action")} · ${esc(w.body.next_action)}</div>${w.track?`<a class="section-link" href="#track/${encodeURIComponent(w.track)}">${esc(w.track)} →</a>`:''}</div>`).join('')||`<div class="panel empty"><strong>${tr("No open watches")}</strong>${tr("Conditional observations appear here with their next actions.")}</div>`}</div>`;
 }
 async function loadRoute(poll=false) {
   const r=route();if(!['todos','completed','track','activity','watch'].includes(r.view)){go('todos',{},true);return;}
