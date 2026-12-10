@@ -12,7 +12,7 @@
 
 [![ライセンス: MIT](https://img.shields.io/badge/license-MIT-257854)](LICENSE) [![状態: 開発中](https://img.shields.io/badge/status-development-d4a34b)](#current-scope) [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](pyproject.toml)
 
-<!-- translation-source: README.md; source-sha256: cca3ece0cf2eaefca06e63b2ab7eb01f39933e843691e2118d4f3b3dd4a9d914; status: translated -->
+<!-- translation-source: README.md; source-sha256: 5a25d56f3652de127763d3f9e50d3ad8bbb4717b29686ecee72af414d58e4f77; status: translated -->
 
 ## 15秒で見る TODO Flow
 
@@ -52,32 +52,30 @@ https://github.com/JakeB-5/todo-flow/blob/main/AGENT_INSTALL.ja.md に従い、
 
 ### 手動でインストールする
 
-前提条件は **Python 3.11+、uv、Git、認証済みの Claude または Codex CLI** です。GitHub Issue と PR には、さらに認証済みの `gh` が必要です。公開リリースをインストールします。
+前提条件は **Python 3.11+、uv、Git、認証済みの Claude Code (`claude`)、Codex (`codex`)、または Gemini Antigravity (`agy`) CLI** です。GitHub PR 連携には認証済みの `gh` も必要です。Orca CLI は任意です（起動中なら優先使用、なければ標準の `git worktree` でどこでも動作）。ソースまたは公開リリースからインストールします。
 
 ```sh
-uv tool install https://github.com/JakeB-5/todo-flow/releases/download/v0.1.2/todo_flow-0.1.2-py3-none-any.whl
+uv tool install .
 todo-flow --version
 ```
 
-[リリースの成果物とチェックサム](https://github.com/JakeB-5/todo-flow/releases/tag/v0.1.2)。CLI と同梱のダッシュボード・スキルが入り、チェックアウトは不要です。ソース開発では、このリポジトリを clone し、`uv sync --frozen` と `uv tool install .` を使います。
-
-**対象プロジェクト**の実際の検証コマンド、ベースブランチ、関連ファイルのパターンを使ってください。以下は、テストスイート、最初の Git コミット、`origin` リモートを持つ既存の Python プロジェクトの例です。
+**対象プロジェクト**で V2 状態ディレクトリを初期化し、使用するコーディングエージェント向けのスキルをインストールしてダッシュボードを起動します。
 
 ```sh
 cd /absolute/my-project
-todo-flow init --repo . --base main --worker codex \
-  --language en \
-  --verify '["python3","-m","unittest","discover","-v"]' \
-  --write 'src/*.py' --write 'tests/*.py' \
-  --context 'src/*.py' --context 'tests/*.py' --context README.md
+todo-flow init --repo . --base main --provider auto \
+  --language ja \
+  --verify '["python3","-m","unittest","discover","-v"]'
 
-todo-flow install-skills --target .agents/skills
+# Claude Code (.claude/skills) と Codex・Gemini agy (.agents/skills) にインストール
+todo-flow install-skills --agent all
+todo-flow doctor
 todo-flow serve --port 8765
 ```
 
-ほかの対応言語には `--language ko`、`--language ja`、`--language zh-CN` を使います。省略すると対話型ターミナルでは選択を求め、ターミナルがなければ英語を既定値にします。Claude のセッションでは `.claude/skills` にインストールしてください。スキルは設定した言語を継承します。GitHub Issue と PR を使う場合は `init` に `--github OWNER/REPOSITORY` を追加します。
+ほかの言語には `--language en`、`--language ko`、`--language zh-CN` を、既定プロバイダーには `--provider auto|claude|codex|agy` を指定します。GitHub PR 連携には `--github OWNER/REPOSITORY` を追加します。
 
-ダッシュボードのサーバーを起動したまま **http://127.0.0.1:8765** を開き、以下のスキルの例に進んでください。[詳細な設定と復旧](AGENT_INSTALL.ja.md)も参照できます。
+ダッシュボードのサーバーを起動したまま **http://127.0.0.1:8765** を開き、以下のスキル例に進んでください。[詳細な設定と復旧](AGENT_INSTALL.ja.md)も参照できます。
 
 </details>
 
@@ -85,30 +83,29 @@ todo-flow serve --port 8765
 
 ### 最初の TODO から結果まで
 
-インストール後、エージェントで**対象プロジェクト**を開き、以下の例を**エージェントのチャット入力欄**に入力します。[Codex](https://developers.openai.com/plugins/build/skills) は `$スキル名`、[Claude Code](https://code.claude.com/docs/en/skills) は `/スキル名` で呼び出します。シェルコマンドではなく、チャットでの依頼です。
+インストール後、エージェントで**対象プロジェクト**を開き、以下の例を**エージェントのチャット入力欄**に入力します。[Codex](https://developers.openai.com/plugins/build/skills) は `$スキル名`、[Claude Code](https://code.claude.com/docs/en/skills) は `/スキル名`、**Gemini Antigravity (`agy`)** は `.agents/skills/` のスキルを自動検出します。
 
-| 目的 | Codex | Claude Code |
-|---|---|---|
-| 要件を調査し計画を登録する。実行はしない | `$todo 要件` | `/todo 要件` |
-| 選択候補のトラックを推薦する。実行はしない | `$track-picks` | `/track-picks` |
-| 自分で選択したトラック ID を実行する | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` |
-| 条件付きの観測を再評価する | `$watchlist` | `/watchlist` |
+| 目的 | Codex | Claude Code | Gemini (`agy`) |
+|---|---|---|---|
+| 要件を調査し計画を登録する。実行はしない | `$todo 要件` | `/todo 要件` | `todo で要件を登録` |
+| 選択候補と並列ウェーブを推薦する。読み取り専用 | `$track-picks` | `/track-picks` | `track-picks を実行` |
+| 選択したトラック ID を実行する | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` | `trackrun TRACK_ID を実行` |
+| 条件付きの観測を再評価する | `$watchlist` | `/watchlist` | `watchlist を再評価` |
 
-1. **登録:** Codex では `$todo 一時的なネットワーク障害に回数制限付きの再試行とテストを追加してください。`、Claude Code では `/todo 一時的なネットワーク障害に回数制限付きの再試行とテストを追加してください。` と依頼します。トラック ID とレビュー可能な HTML 計画が返ります。
-2. **確認・選択:** 返された文書リンクか **http://127.0.0.1:8765** のダッシュボードを開きます。範囲と受け入れ条件を確認し（[計画の例](examples/retry-backoff.html)）、自分でトラックを選ぶか `$track-picks` / `/track-picks` で推薦を受けます。
-3. **実行:** `$trackrun TRACK_ID` / `/trackrun TRACK_ID` に実際に選択した ID を指定します。複数の ID も指定できます。ダッシュボードで進捗を確認し、判断の依頼に答えます。
-
-チャットで実行を依頼する代わりに、**対象プロジェクトのターミナル**でインストール済みコマンドを実行することもできます。
+1. **登録:** `todo` スキルで要件を調査し、トラック ID とレビュー可能な HTML 計画を登録します（[計画の例](examples/retry-backoff.html)）。
+2. **確認・選択:** **http://127.0.0.1:8765** のダッシュボードや `todo-flow picks` / `track-picks` で着手可能トラック・判断待ち・並列ウェーブを確認します。
+3. **実行（V2 直接実行ワーカー＋決定論的 `next`）:** チャットまたは**対象プロジェクトのターミナル**で実行します。
 
 ```sh
-trackrun TRACK_ID
+trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --jobs 2
 ```
 
-`要件` と `TRACK_ID` は実際の内容に置き換えます。「todo スキルでこの要件を登録してください」のように自然言語でスキルを指定することもできます。この文書の `trackpicks` は会話での略称で、インストールされるスキル名は `track-picks` です。
+**TODO Flow V2** ではコーディングエージェント（`claude`、`codex`、`agy`）が**各トラックの独立ワークツリー内で直接コードを編集し、テストを実行してトラックブランチにコミット**します（Orca 利用時は Orca ワークツリー優先、それ以外は標準 `git worktree`）。単一トラックのスキル実行と非 LLM 並列ドライバーは同じ決定論的状態遷移（`todo-flow next --track ID`）を共有します：
+`prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → done`。
 
-スキルが見つからない場合は、Codex なら `.agents/skills`、Claude Code なら `.claude/skills` にインストールされているか確認し、そのプロジェクトでエージェントのセッションを開き直してください。別名でインストールした場合は、その名前を使います（例: `$flow-todo` / `/flow-todo`）。
+スキルが見えない場合は `.agents/skills`（Codex・Gemini `agy`）または `.claude/skills`（Claude Code）を確認してセッションを開き直してください。`--alias` で別名指定した場合はその名前を使います。
 
-既定のエンドポイントは **`review`** で、レビュー済み候補を保持します。初期化時に自動統合を許可するには **`--endpoint land --allow-land`** を追加します。統合後の triage は、元の範囲内の修復、別の後続作業、条件付き Watch を扱います。新しい後続 TODO はユーザーの選択を待ちます。
+`--endpoint review` は独立 exact-HEAD レビュー後に停止、`--endpoint land` は統合とトリアージ後に停止、既定の `--endpoint done` はローカル `base` の fast-forward 同期（`git pull --ff-only`）と所有ワークツリーの検証済みクリーンアップまで完了します。
 
 ## 開発活動は最大33倍に
 

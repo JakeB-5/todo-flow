@@ -173,7 +173,7 @@ todo-flow --state /absolute/project/todo update-skills \
   --target /absolute/project/.agents/skills --recover
 ```
 
-Before engine replacement, the command prints an absolute **base-Python + recovery-runner command**. Keep that line. The runner lives under `TODO_FLOW_HOME/engine-updates/ID/engine_updates.py`, outside the environment being replaced. Run the printed command with `--recover` if the CLI entrypoint disappeared mid-update. It uses the durable receipt to restore the previous installation; it needs no running dashboard or model.
+Before engine replacement, the command prints an absolute **base-Python + recovery-runner command**. Keep that line. The runner lives under `TODO_FLOW_HOME/engine-updates/ID/upgrade.py`, outside the environment being replaced. Run the printed command with `--recover` if the CLI entrypoint disappeared mid-update. It uses the durable receipt to restore the previous installation; it needs no running dashboard or model.
 
 Receipts, immutable before-images and displaced directories are retained for inspection. They may contain local paths and customized skill content; keep them out of Git and public reports. Automatic retention cleanup is not yet implemented. Do not remove a pending marker manually to bypass recovery.
 

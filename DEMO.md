@@ -94,13 +94,11 @@ Three implementation workers overlapped. Fourteen actual Codex workers ran in Or
 
 The completed run's 11 generated worktrees and 14 worker terminals were then cleaned, preserving 466 existing evidence files and all local branch tips. A separate [cleanup lifecycle task (PR #8)](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/pull/8) subsequently completed with real Codex workers: after landing and triage, its three generated worktrees and four worker terminals were removed automatically, leaving only the main checkout and retained evidence. [Issue #7](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/issues/7) was closed by the workflow.
 
-This command **creates a public repository and real issues, PRs, model calls and merges**. Use your account and a new test directory only when that external experiment is intended:
+To inspect how V2 plans parallel execution across Claude Code, Codex, or Gemini (`agy`) without making model calls or remote writes, run a dry-run against a disposable local fixture:
 
 ```sh
-uv run python scripts/parallel_smoke.py \
-  --worker codex --launcher orca --register-orca --exercise-triage \
-  --create-public YOUR_ACCOUNT/NEW_TEST_REPOSITORY \
-  --root /absolute/new-test-directory
+todo-flow --state /absolute/new-test-state init --repo /absolute/new-test-repo --provider auto
+todo-flow --state /absolute/new-test-state trackrun TRACK_ID --dry-run
 ```
 
-This variant also registers the disposable fixture in a running local Orca app and requires real terminals. Use `--launcher headless` and omit `--register-orca` for a headless run. The script registers reviewable HTML plans. The resulting report records actual tracks, remote artifacts, worker overlap, terminal receipts and input sizes. Preserve initial failure, recovery and fresh-run outcomes separately. See [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance) for the experiment boundary.
+For real external acceptance runs, use your own disposable public repository with `todo-flow trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --launcher auto` (or `--launcher headless` outside Orca). See [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance) for the experiment boundary.

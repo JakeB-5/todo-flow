@@ -48,30 +48,28 @@ and skill discovery. Report the result; I will register my first TODO next.
 
 ### Install manually
 
-Prerequisites: **Python 3.11+, uv, Git, and an authenticated Claude or Codex CLI**. GitHub issues and PRs additionally need authenticated `gh`. Install the published release:
+Prerequisites: **Python 3.11+, uv, Git, and an authenticated Claude Code (`claude`), Codex (`codex`), or Gemini Antigravity (`agy`) CLI**. GitHub PR integration additionally needs authenticated `gh`. Orca CLI is optional (preferred automatically when running; plain `git worktree` works everywhere). Install from source or a published release:
 
 ```sh
-uv tool install https://github.com/JakeB-5/todo-flow/releases/download/v0.1.2/todo_flow-0.1.2-py3-none-any.whl
+uv tool install .
 todo-flow --version
 ```
 
-[Release assets and checksums](https://github.com/JakeB-5/todo-flow/releases/tag/v0.1.2). This installs the CLI and bundled dashboard/skills; no checkout is needed. For source development, clone this repository and use `uv sync --frozen` and `uv tool install .`.
-
-In the **target project**, use its real verification command, base branch and relevant file patterns. This example assumes an existing Python project with a test suite, an initial Git commit and an `origin` remote:
+In the **target project**, initialize a V2 state directory, install skills for your coding agents, and start the loopback dashboard:
 
 ```sh
 cd /absolute/my-project
-todo-flow init --repo . --base main --worker codex \
+todo-flow init --repo . --base main --provider auto \
   --language en \
-  --verify '["python3","-m","unittest","discover","-v"]' \
-  --write 'src/*.py' --write 'tests/*.py' \
-  --context 'src/*.py' --context 'tests/*.py' --context README.md
+  --verify '["python3","-m","unittest","discover","-v"]'
 
-todo-flow install-skills --target .agents/skills
+# Installs to .claude/skills (Claude Code) and .agents/skills (Codex & Gemini agy)
+todo-flow install-skills --agent all
+todo-flow doctor
 todo-flow serve --port 8765
 ```
 
-Use `--language ko`, `--language ja` or `--language zh-CN` for the other supported languages. Omitting it prompts in an interactive terminal and defaults to English without a terminal. For Claude sessions, install to `.claude/skills`. Skills inherit the configured language. Add `--github OWNER/REPOSITORY` to `init` for GitHub issues and PRs.
+Use `--language ko`, `--language ja` or `--language zh-CN` for the other supported languages, and `--provider auto|claude|codex|agy` for the default coding agent. Add `--github OWNER/REPOSITORY` to `init` for GitHub PR integration.
 
 Keep the dashboard server running and open **http://127.0.0.1:8765**. Continue with the skill examples below. [Detailed setup and recovery](AGENT_INSTALL.md).
 
@@ -81,30 +79,29 @@ Keep the dashboard server running and open **http://127.0.0.1:8765**. Continue w
 
 ### From the first TODO to a result
 
-Open your **target project** in the agent after installation. Enter the examples below in the **agent's chat input**. [Codex](https://developers.openai.com/plugins/build/skills) uses `$skill-name`; [Claude Code](https://code.claude.com/docs/en/skills) uses `/skill-name`. These are chat requests, not shell commands.
+Open your **target project** in your coding agent after installation. Enter the examples below in the **agent's chat input**. [Codex](https://developers.openai.com/plugins/build/skills) uses `$skill-name`, [Claude Code](https://code.claude.com/docs/en/skills) uses `/skill-name`, and **Gemini Antigravity (`agy`)** discovers `.agents/skills/` automatically.
 
-| Purpose | Codex | Claude Code |
-|---|---|---|
-| Investigate and register a plan; no execution | `$todo REQUIREMENT` | `/todo REQUIREMENT` |
-| Recommend tracks to select; no execution | `$track-picks` | `/track-picks` |
-| Execute the track IDs you selected | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` |
-| Reassess conditional observations | `$watchlist` | `/watchlist` |
+| Purpose | Codex | Claude Code | Gemini (`agy`) |
+|---|---|---|---|
+| Investigate and register a plan; no execution | `$todo REQUIREMENT` | `/todo REQUIREMENT` | `use todo: REQUIREMENT` |
+| Recommend tracks and parallel waves; read-only | `$track-picks` | `/track-picks` | `use track-picks` |
+| Execute the track IDs you selected | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` | `use trackrun TRACK_ID` |
+| Reassess conditional observations | `$watchlist` | `/watchlist` | `use watchlist` |
 
-1. **Register:** send `$todo Add bounded retries for temporary network failures, with tests.` in Codex, or `/todo Add bounded retries for temporary network failures, with tests.` in Claude Code. You receive a track ID and a reviewable HTML plan.
-2. **Review and select:** open the returned document link or the dashboard at **http://127.0.0.1:8765**. Check the scope and acceptance conditions ([example plan](examples/retry-backoff.html)), then choose a track yourself or request `$track-picks` / `/track-picks` for recommendations.
-3. **Run:** send `$trackrun TRACK_ID` / `/trackrun TRACK_ID` with the actual selected ID. Multiple IDs are supported. Watch progress and respond to decision requests in the dashboard.
-
-Alternatively, run the installed command in a **terminal in the target project** instead of sending the chat execution request:
+1. **Register:** Ask your agent to investigate and register a requirement with `todo`. You receive a track ID and a reviewable HTML plan ([example plan](examples/retry-backoff.html)).
+2. **Review and select:** Open the returned document link or the dashboard at **http://127.0.0.1:8765**, or run `todo-flow picks` / `track-picks` to see ready tracks, decisions, blocked tracks, and parallel waves.
+3. **Run (V2 direct-execution workers + deterministic `next`):** Run `trackrun` in your agent session or directly in a **terminal in the target project**:
 
 ```sh
-trackrun TRACK_ID
+trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --jobs 2
 ```
 
-`REQUIREMENT` and `TRACK_ID` are placeholders. Plain-language requests such as “use the todo skill to register this requirement” also name the skill explicitly. `trackpicks` elsewhere in this guide is a conversational shorthand; the installed skill name is `track-picks`.
+In **TODO Flow V2**, coding agents (`claude`, `codex`, or `agy`) work **directly inside each track's isolated worktree** (Orca worktree when available, plain `git worktree` otherwise)—editing files, running focused tests locally, and committing on the track branch. Both single-track skill sessions and the non-LLM parallel driver share one deterministic state machine (`todo-flow next --track ID`):
+`prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → done`.
 
-If a skill is missing, check that it was installed in `.agents/skills` for Codex or `.claude/skills` for Claude Code, then reopen the agent session in that project. If you installed an alias, use that name (for example, `$flow-todo` / `/flow-todo`).
+If a skill is missing, check that it was installed in `.agents/skills` (Codex & Gemini `agy`) or `.claude/skills` (Claude Code), then reopen the agent session in that project. If you installed an alias, use that name (for example, `$flow-todo` / `/flow-todo`).
 
-The default endpoint is **`review`**, which preserves a reviewed candidate. To authorize automatic landing during initialization, add **`--endpoint land --allow-land`**. After landing, triage handles original-scope repairs, separate follow-ups and conditional watches. New follow-up TODOs await your selection.
+Use `--endpoint review` to stop after independent exact-HEAD review, `--endpoint land` to stop after landing and triage, or `--endpoint done` (default) to also fast-forward local `base` (`git pull --ff-only`) and clean owned worktrees with verified Git/Orca absence.
 
 ## Development activity, up to 33×.
 

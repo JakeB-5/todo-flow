@@ -4,9 +4,26 @@
 
 [はじめに](README.ja.md#quick-start) · [エージェントによるインストール](AGENT_INSTALL.ja.md) · [更新](UPDATES.ja.md) · [デモ](DEMO.ja.md)
 
-<!-- translation-source: OPERATIONS.md; source-sha256: d92dfeb564038ad3b628ef5165da6b8a9ef74c63e22e2087176ac00d7769e82c; status: translated -->
+<!-- translation-source: OPERATIONS.md; source-sha256: 65d370e83e1c3697060c527341004cafc6c87ac88bc26ec8cb4c9ea41357a2d1; status: translated -->
 
 <a id="project-state-and-language"></a>
+
+## V2 直接実行モデルと Gemini (`agy`) サポート
+
+TODO Flow V2 では、コーディングエージェント（`claude`、`codex`、Gemini Antigravity `agy`）が**各トラックの独立ワークツリー内で直接コードを編集し、テストを実行してトラックブランチにコミット**します（読み取り専用 JSON ファイル提案契約は廃止）。対話セッションと非 LLM 並列ドライバーは同じ決定論的状態評価（`todo-flow next`）を共有します。
+
+```sh
+todo-flow next --track TRACK_ID
+todo-flow verify TRACK_ID [--cmd '["..."]' | --skip-reason "..."]
+todo-flow record-review TRACK_ID --file review.json
+todo-flow land TRACK_ID
+todo-flow triage TRACK_ID --file triage.json
+todo-flow sync-local TRACK_ID
+todo-flow cleanup TRACK_ID
+todo-flow complete TRACK_ID
+```
+
+**Gemini Antigravity (`agy`)** ではスキルを `.agents/skills` に配置し、Orca セッションでは `agy -i`（`--model`、`--effort`、`--mode`）で対話起動、Orca 非利用時や `--launcher headless` 指定時は明示的なフォールバック理由とともに `agy -p` を使用します。
 
 ## プロジェクトの状態と言語
 

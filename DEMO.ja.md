@@ -4,7 +4,7 @@
 
 [README](README.ja.md) · [エージェントのインストール](AGENT_INSTALL.ja.md) · [運用](OPERATIONS.ja.md) · [更新](UPDATES.ja.md)
 
-<!-- translation-source: DEMO.md; source-sha256: 181597c84a147f8b0a8c41d739588656e153da14097006b5d541e294a88fe283; status: translated -->
+<!-- translation-source: DEMO.md; source-sha256: 4a7406edc5e1cd6be6d6099c57925f38d5b2821e15ba95a9c9d4d7d8a96c7bc0; status: translated -->
 
 ## このリポジトリ自身の設定
 
@@ -96,13 +96,11 @@ trackrun retry-backoff request-error-message
 
 完了した実行で生成された11個の worktree と14個のワーカーターミナルはその後削除され、既存の証拠ファイル466個とすべてのローカルブランチの先端コミットが保持されました。続いて、別の[クリーンアップのライフサイクルタスク（PR #8）](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/pull/8)が実際の Codex ワーカーで完了しました。統合と triage の後に、生成された3個の worktree と4個のワーカーターミナルが自動的に削除され、メインのチェックアウトと保持された証拠だけが残りました。[Issue #7](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/issues/7)はワークフローによってクローズされました。
 
-次のコマンドは、**公開リポジトリと実際のイシュー、PR、モデル呼び出し、マージを作成します**。その外部実験を意図する場合にのみ、自分のアカウントと新しいテストディレクトリで実行してください。
+モデル呼び出しやリモート書き込みを行わずに、V2 が Claude Code・Codex・Gemini (`agy`) の並列実行をどう計画するか確認するには、使い捨てローカル fixture でドライランを実行してください：
 
 ```sh
-uv run python scripts/parallel_smoke.py \
-  --worker codex --launcher orca --register-orca --exercise-triage \
-  --create-public YOUR_ACCOUNT/NEW_TEST_REPOSITORY \
-  --root /absolute/new-test-directory
+todo-flow --state /absolute/new-test-state init --repo /absolute/new-test-repo --provider auto
+todo-flow --state /absolute/new-test-state trackrun TRACK_ID --dry-run
 ```
 
-この方法では、実行中のローカル Orca アプリにも使い捨ての fixture を登録するため、実際のターミナルが必要です。ヘッドレスで実行する場合は `--launcher headless` を使い、`--register-orca` を省略します。スクリプトはレビュー可能な HTML 計画を登録します。結果のレポートには、実際のトラック、リモートの成果物、ワーカー実行の時間的な重なり、ターミナルの記録、入力サイズが記録されます。最初の失敗、復旧、新たな実行の結果は区別して保持してください。実験の境界については [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance) を参照してください。
+実際の外部受け入れテストを行う場合は、使い捨て公開リポジトリで `todo-flow trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --launcher auto`（Orca 外では `--launcher headless`）を使用してください。実験の境界については [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance) を参照してください。

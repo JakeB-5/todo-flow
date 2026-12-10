@@ -4,9 +4,26 @@
 
 [시작하기](README.ko.md#quick-start) · [에이전트 설치](AGENT_INSTALL.ko.md) · [업데이트](UPDATES.ko.md) · [데모](DEMO.ko.md)
 
-<!-- translation-source: OPERATIONS.md; source-sha256: d92dfeb564038ad3b628ef5165da6b8a9ef74c63e22e2087176ac00d7769e82c; status: translated -->
+<!-- translation-source: OPERATIONS.md; source-sha256: 65d370e83e1c3697060c527341004cafc6c87ac88bc26ec8cb4c9ea41357a2d1; status: translated -->
 
 <a id="project-state-and-language"></a>
+
+## V2 직접 실행 모델 및 Gemini (`agy`) 지원
+
+TODO Flow V2에서는 코딩 에이전트(`claude`, `codex`, Gemini Antigravity `agy`)가 **각 트랙의 독립 워크트리 안에서 직접 코드를 편집하고, 집중 테스트를 돌리고, 트랙 브랜치에 커밋**합니다(읽기 전용 JSON 파일 제안 계약 폐기). 대화형 세션과 비-LLM 병렬 드라이버 모두 하나의 결정론적 상태 판정기(`todo-flow next`)를 공유합니다:
+
+```sh
+todo-flow next --track TRACK_ID
+todo-flow verify TRACK_ID [--cmd '["..."]' | --skip-reason "..."]
+todo-flow record-review TRACK_ID --file review.json
+todo-flow land TRACK_ID
+todo-flow triage TRACK_ID --file triage.json
+todo-flow sync-local TRACK_ID
+todo-flow cleanup TRACK_ID
+todo-flow complete TRACK_ID
+```
+
+**Gemini Antigravity (`agy`)**는 스킬을 `.agents/skills`에 설치하며, Orca 세션에서는 `agy -i` (`--model`, `--effort`, `--mode`)로 대화형 실행하고, Orca가 없거나 `--launcher headless` 지정 시에는 명시적 폴백 사유와 함께 `agy -p`를 사용합니다.
 
 ## 프로젝트 상태와 언어
 

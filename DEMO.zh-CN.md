@@ -4,7 +4,7 @@
 
 [README](README.zh-CN.md) · [智能体安装](AGENT_INSTALL.zh-CN.md) · [运维](OPERATIONS.zh-CN.md) · [更新](UPDATES.zh-CN.md)
 
-<!-- translation-source: DEMO.md; source-sha256: 181597c84a147f8b0a8c41d739588656e153da14097006b5d541e294a88fe283; status: translated -->
+<!-- translation-source: DEMO.md; source-sha256: 4a7406edc5e1cd6be6d6099c57925f38d5b2821e15ba95a9c9d4d7d8a96c7bc0; status: translated -->
 
 ## 本仓库自身的配置
 
@@ -96,13 +96,11 @@ trackrun retry-backoff request-error-message
 
 运行完成后，生成的11个 worktree 和14个工作进程终端被清理，原有的466个证据文件以及所有本地分支的顶端提交均被保留。随后，另一项[清理生命周期任务（PR #8）](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/pull/8)由实际 Codex 工作进程完成：在集成和 triage 后，该任务生成的3个 worktree 和4个工作进程终端被自动移除，只留下主检出目录和保留的证据。工作流关闭了 [Issue #7](https://github.com/JakeB-5/todo-flow-terminal-e2e-20260924/issues/7)。
 
-以下命令**会创建公开仓库，并产生真实的议题、PR、模型调用和合并**。只有在确实打算进行这项外部实验时，才使用自己的账号和新的测试目录运行：
+如需在不调用模型或不写入远程的情况下查看 V2 如何规划 Claude Code、Codex 或 Gemini (`agy`) 的并行执行，可在本地临时测试目录中运行干跑：
 
 ```sh
-uv run python scripts/parallel_smoke.py \
-  --worker codex --launcher orca --register-orca --exercise-triage \
-  --create-public YOUR_ACCOUNT/NEW_TEST_REPOSITORY \
-  --root /absolute/new-test-directory
+todo-flow --state /absolute/new-test-state init --repo /absolute/new-test-repo --provider auto
+todo-flow --state /absolute/new-test-state trackrun TRACK_ID --dry-run
 ```
 
-此方式还会在本地运行中的 Orca 应用中注册一次性测试项目，并要求使用真实终端。无界面运行时，请使用 `--launcher headless`，并省略 `--register-orca`。脚本会注册可供评审的 HTML 计划。生成的报告会记录实际轨道、远程成果、工作进程运行时间的重叠、终端凭据记录以及输入大小。请分别保留首次失败、恢复和全新运行的结果。有关实验边界，请参阅 [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance)。
+如需运行真实外部验收，请在一次性公开测试仓库中使用 `todo-flow trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --launcher auto`（无 Orca 时使用 `--launcher headless`）。有关实验边界，请参阅 [CONTRIBUTING](CONTRIBUTING.md#demos-and-external-acceptance)。

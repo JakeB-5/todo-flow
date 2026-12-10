@@ -1,512 +1,398 @@
-"""Bounded read models. Dashboard queries never enumerate execution history in Python."""
+"""Bounded read-only projections for the loopback dashboard UI."""
 
+import hashlib
 import json
 import time
-import hashlib
 
-from . import condition_evidence
-from .delivery_display import delivery_summary, object_value
-from .language import LANGUAGES
-from .launch_display import describe_launch, read_launch
-from .verification_log_view import log_view, read_log_range
-from .worker_display import read_worker
-from .worker_routing import ROLES
+from . import evidence, state_machine, triage
+from .store import Store
 
-
-SUMMARY = """t.id,t.revision,t.status,t.control,t.issue,t.pr,t.updated,
- json_extract(t.document,'$.title') AS title,
- json_extract(t.document,'$.goal') AS goal,
- json_extract(t.document,'$.trigger') AS trigger,
- json_extract(t.document,'$.group') AS track_group,
- COALESCE(json_extract(t.document,'$.priority'),'Unspecified') AS priority,
- COALESCE(json_extract(t.document,'$.area'),'General') AS area,
- CASE json_type(t.document,'$.effort')
- WHEN 'text' THEN json_quote(json_extract(t.document,'$.effort'))
- WHEN 'object' THEN json_extract(t.document,'$.effort') END AS planning_effort,
- json_type(t.document,'$.workerPlan') AS planning_plan,
- CASE json_type(t.document,'$.workerPlan.roles')
- WHEN 'object' THEN json_extract(t.document,'$.workerPlan.roles') END AS planning_roles"""
-PLANNING_COLUMNS = ("planning_effort", "planning_plan", "planning_roles")
-# Authored planning metadata is display-only: it never selects, confirms or routes workers.
 PLANNING_TEXT_LIMIT = 300
 
 
-# Only the runtime's explicit repair instruction has a more specific display intent.
-# Legacy/free-form purposes remain available through task(), never sliced into summaries.
-TASK_SUMMARY = """id,track,kind,status,owner,lease,updated,
- CASE WHEN kind='work' AND substr(purpose,1,18)='Fix verification: '
- THEN 'verification-repair'
- WHEN kind='assess' AND substr(purpose,1,23)='Diagnose verification: '
- THEN 'verification-diagnosis' ELSE NULL END AS intent"""
-TASK_ORDER = (
-    "CASE status WHEN 'running' THEN 0 WHEN 'waiting' THEN 1 "
-    "WHEN 'queued' THEN 2 ELSE 3 END,created,id"
-)
-
-
-def bounds(limit=25, offset=0):
+def bounds(limit=25, offset=0) -> tuple[int, int]:
     limit, offset = int(limit), int(offset)
     if not 1 <= limit <= 100 or offset < 0:
         raise ValueError("limit must be 1..100; offset must be nonnegative")
     return limit, offset
 
 
-def page(c, select, where, params, order, limit, offset):
-    total = c.execute("SELECT COUNT(*) " + where, params).fetchone()[0]
-    offset = min(offset, max(0, ((total - 1) // limit) * limit)) if total else 0
-    items = [
-        dict(r)
-        for r in c.execute(
-            select + " " + where + " ORDER BY " + order + " LIMIT ? OFFSET ?",
-            (*params, limit, offset),
-        )
-    ]
-    return {
-        "items": items,
-        "total": total,
-        "limit": limit,
-        "offset": offset,
-        "hasMore": offset + len(items) < total,
-    }
-
-
-def planning_text(value):
+def _planning_text(value) -> str | None:
     if not isinstance(value, str) or not value.strip():
         return None
     if len(value) <= PLANNING_TEXT_LIMIT:
         return value
-    end = PLANNING_TEXT_LIMIT - 1
-    return value[:end] + "…"
+    return value[: PLANNING_TEXT_LIMIT - 1] + "…"
 
 
-def planning_field(selection, key):
-    # Absent means not recorded; an explicit null delegates to the provider default.
-    if key not in selection:
-        return {"status": "missing"}
-    if selection[key] is None:
-        return {"status": "default"}
-    value = planning_text(selection[key])
-    return {"status": "authored", "value": value} if value else {"status": "missing"}
-
-
-def planning_json(value):
-    try:
-        return json.loads(value) if value is not None else None
-    except (TypeError, ValueError):
-        return None
-
-
-def planning_summary(effort, plan, roles):
-    """Summarize authored document.effort and workerPlan.roles from one listing row."""
-    effort = planning_json(effort)
+def _planning_summary(doc: dict) -> dict:
+    effort = doc.get("effort")
     if isinstance(effort, str):
-        effort = {"estimate": effort}
-    if isinstance(effort, dict):
-        effort = {
-            "estimate": planning_text(effort.get("estimate")),
-            "basis": planning_text(effort.get("basis")),
-        }
-        if not effort["estimate"] and not effort["basis"]:
-            effort = None
+        effort_out = {"estimate": _planning_text(effort), "basis": None}
+    elif isinstance(effort, dict):
+        est = _planning_text(effort.get("estimate"))
+        basis = _planning_text(effort.get("basis"))
+        effort_out = {"estimate": est, "basis": basis} if (est or basis) else None
     else:
-        effort = None
-    if plan in (None, "null"):
-        return {"effort": effort, "roles": None}
-    roles = planning_json(roles)
-    roles = roles if isinstance(roles, dict) else {}
-    summary = {}
-    for role in ROLES:
-        selection = roles.get(role)
-        if isinstance(selection, dict):
-            summary[role] = {
-                "provider": planning_text(selection.get("provider")),
-                "model": planning_field(selection, "model"),
-                "effort": planning_field(selection, "effort"),
-                "basis": planning_text(selection.get("basis")),
+        effort_out = None
+
+    plan = doc.get("workerPlan")
+    if not isinstance(plan, dict):
+        return {"effort": effort_out, "roles": None}
+    roles_raw = plan.get("roles") if isinstance(plan.get("roles"), dict) else {}
+    roles_out = {}
+    for role in ("assess", "work", "review", "triage"):
+        sel = roles_raw.get(role)
+        if isinstance(sel, dict):
+            roles_out[role] = {
+                "provider": {"status": "authored", "value": _planning_text(sel.get("provider"))}
+                if sel.get("provider")
+                else {"status": "default"},
+                "model": {"status": "authored", "value": _planning_text(sel.get("model"))}
+                if sel.get("model")
+                else {"status": "default"},
+                "effort": {"status": "authored", "value": _planning_text(sel.get("effort"))}
+                if sel.get("effort")
+                else {"status": "default"},
             }
-    return {"effort": effort, "roles": summary}
+    return {"effort": effort_out, "roles": roles_out or None}
+
+
+def _delivery_summary(store: Store, meta: dict) -> dict:
+    tid = meta["id"]
+    landing = store.read_track_artifact(tid, "landing.json")
+    cleanup = store.read_track_artifact(tid, "cleanup.json")
+    triaged = triage.is_triage_cleared(store, tid) if landing else False
+    local_synced = bool((landing or {}).get("localSync", {}).get("synced"))
+    cleaned = bool((cleanup or {}).get("cleaned"))
+    return {
+        "landed": bool(landing and landing.get("merged")),
+        "triaged": triaged,
+        "localSynced": local_synced,
+        "cleaned": cleaned,
+        "completed": meta["status"] == "done",
+    }
+
+
+def _paginate(items: list, limit: int, offset: int) -> dict:
+    total = len(items)
+    if total and offset >= total:
+        offset = max(0, ((total - 1) // limit) * limit)
+    sliced = items[offset : offset + limit]
+    return {
+        "items": sliced,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "hasMore": offset + len(sliced) < total,
+    }
 
 
 class Dashboard:
-    def __init__(self, store):
-        self.store = store
-        with store.connect() as c:
-            c.executescript("""
-            CREATE INDEX IF NOT EXISTS tracks_status_updated ON tracks(status,updated DESC,id);
-            CREATE INDEX IF NOT EXISTS tracks_control ON tracks(control,status);
-            CREATE INDEX IF NOT EXISTS tasks_track_status ON tasks(track,status,created);
-            CREATE INDEX IF NOT EXISTS tasks_status_updated ON tasks(status,updated DESC,id);
-            CREATE INDEX IF NOT EXISTS decisions_status_track ON decisions(status,track);
-            CREATE INDEX IF NOT EXISTS events_track_seq ON events(track,seq DESC);
-            CREATE INDEX IF NOT EXISTS watches_status_created ON watches(status,created DESC,id);
-            CREATE INDEX IF NOT EXISTS attempts_task_started ON attempts(task,started DESC);
-            CREATE INDEX IF NOT EXISTS results_task_created ON results(task,created DESC);
-            """)
+    """Bounded query projection over V2 filesystem store; never mutates execution."""
 
-    def overview(self):
-        with self.store.connect() as c:
-            c.execute("BEGIN")
-            counts = dict(
-                c.execute("""SELECT
-              COUNT(*) AS total,
-              SUM(status='done') AS completed,
-              SUM(status<>'done') AS active,
-              SUM(status<>'done' AND control NOT IN ('active','paused','pause-requested')) AS ready,
-              SUM(status<>'done' AND control IN ('paused','pause-requested')) AS paused
-              FROM tracks""").fetchone()
-            )
-            counts = {k: v or 0 for k, v in counts.items()}
-            counts["running"] = c.execute(
-                "SELECT COUNT(DISTINCT w.track) FROM tasks w JOIN tracks t ON t.id=w.track WHERE w.status='running' AND w.lease>? AND t.status<>'done'",
-                (time.time(),),
-            ).fetchone()[0]
-            counts["decisions"] = c.execute(
-                "SELECT COUNT(*) FROM decisions d JOIN tracks t ON t.id=d.track WHERE d.status='open' AND t.control NOT IN ('cancelled','finished')"
-            ).fetchone()[0]
-            counts["watch"] = c.execute(
-                "SELECT COUNT(*) FROM watches WHERE status='open'"
-            ).fetchone()[0]
-            revision = c.execute("SELECT COALESCE(MAX(seq),0) FROM events").fetchone()[0]
-        config = self.store.config()
+    def __init__(self, store: Store):
+        self.store = store
+
+    def overview(self) -> dict:
+        cfg = self.store.config()
+        tracks = self.store.all_tracks()
+        active_tracks = [t for t in tracks if t["status"] != "done"]
+        completed = len(tracks) - len(active_tracks)
+        ready = sum(
+            1 for t in active_tracks if t["control"] not in ("active", "paused", "cancelled")
+        )
+        paused = sum(1 for t in active_tracks if t["control"] == "paused")
+        running = sum(1 for t in active_tracks if t["control"] == "active")
+        open_decs = [
+            d
+            for d in self.store.decisions(status="open")
+            if self.store.track_exists(d["track"])
+            and self.store.track(d["track"])["control"] not in ("cancelled", "finished")
+        ]
+        open_watches = self.store.watches(status="open")
         return {
-            "counts": counts,
-            "revision": revision,
+            "counts": {
+                "total": len(tracks),
+                "completed": completed,
+                "active": len(active_tracks),
+                "ready": ready,
+                "paused": paused,
+                "running": running,
+                "decisions": len(open_decs),
+                "watch": len(open_watches),
+            },
+            "revision": self.store.event_revision(),
             "observedAt": time.time(),
             "project": {
-                **{
-                    k: config.get(k) for k in ("github", "base", "endpoint", "display_name", "demo")
-                },
-                "language": config.get("language", "en"),
-                "key": hashlib.sha256(str(self.store.path).encode()).hexdigest()[:24],
+                "github": cfg.get("github"),
+                "base": cfg.get("base"),
+                "endpoint": cfg.get("endpoint"),
+                "display_name": cfg.get("display_name"),
+                "demo": cfg.get("demo", False),
+                "language": cfg.get("language", "en"),
+                "key": hashlib.sha256(str(self.store.path).encode("utf-8")).hexdigest()[:24],
             },
         }
 
     def tracks(
-        self, view="active", q="", control="all", sort="updated", limit=25, offset=0, as_of=None
-    ):
+        self,
+        view: str = "active",
+        q: str = "",
+        control: str = "all",
+        sort: str = "updated",
+        limit: int = 25,
+        offset: int = 0,
+        as_of: str | float | None = None,
+    ) -> dict:
         limit, offset = bounds(limit, offset)
         if view not in ("active", "completed"):
             raise ValueError("view must be active or completed")
-        order = {
-            "updated": "t.updated DESC,t.id ASC",
-            "title": "json_extract(t.document,'$.title') COLLATE NOCASE,t.id ASC",
-            "oldest": "t.updated ASC,t.id ASC",
-        }.get(sort)
-        if not order:
+        if sort not in ("updated", "title", "oldest"):
             raise ValueError("Unknown sort")
-        where = ["t.status='done'" if view == "completed" else "t.status<>'done'"]
-        params = []
-        if q:
-            if len(q) > 200:
-                raise ValueError("Search too long")
-            literal = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-            where.append(
-                "(t.id LIKE ? ESCAPE '\\' OR json_extract(t.document,'$.title') LIKE ? ESCAPE '\\' OR json_extract(t.document,'$.goal') LIKE ? ESCAPE '\\' OR json_extract(t.document,'$.area') LIKE ? ESCAPE '\\')"
-            )
-            params += [literal] * 4
-        if control == "ready":
-            where.append("t.control NOT IN ('active','paused','pause-requested')")
-        elif control == "waiting":
-            where.append("EXISTS(SELECT 1 FROM tasks w WHERE w.track=t.id AND w.status='waiting')")
-        elif control == "running":
-            where.append(
-                "EXISTS(SELECT 1 FROM tasks w WHERE w.track=t.id AND w.status='running' AND w.lease>?)"
-            )
-            params.append(time.time())
-        elif control != "all":
-            if control not in (
-                "active",
-                "idle",
-                "paused",
-                "pause-requested",
-                "cancelled",
-                "finished",
-            ):
-                raise ValueError("Unknown control filter")
-            where.append("t.control=?")
-            params.append(control)
+        if q and len(q) > 200:
+            raise ValueError("Search too long")
+
         anchor = float(as_of) if as_of else time.time()
         if not 0 < anchor < 1e12:
             raise ValueError("Invalid snapshot timestamp")
-        if view == "completed":
-            where.append("t.updated<=?")
-            params.append(anchor)
-        source = "FROM tracks t WHERE " + " AND ".join(where)
-        with self.store.connect() as c:
-            c.execute("BEGIN")
-            result = page(c, "SELECT " + SUMMARY, source, params, order, limit, offset)
-            for t in result["items"]:
-                # Planning comes from this page's rows; no per-track detail reads.
-                effort, plan, roles = (t.pop(key) for key in PLANNING_COLUMNS)
-                t["planning"] = planning_summary(effort, plan, roles)
-                t["delivery"] = delivery_summary(self.store, c, t["id"])
-                t["selectable"] = t["status"] != "done" and t["control"] not in (
-                    "active",
-                    "paused",
-                    "pause-requested",
-                )
-                t["activity"] = [
-                    dict(r)
-                    for r in c.execute(
-                        "SELECT id,kind,purpose,status,owner,updated,lease FROM tasks WHERE track=? AND status IN ('queued','running','waiting') ORDER BY CASE status WHEN 'running' THEN 0 WHEN 'waiting' THEN 1 ELSE 2 END,created LIMIT 2",
-                        (t["id"],),
-                    )
-                ]
+
+        open_dec_tracks = {d["track"] for d in self.store.decisions(status="open")}
+        rows = []
+        needle = q.lower().strip()
+
+        for meta in self.store.all_tracks():
+            if view == "completed" and meta["status"] != "done":
+                continue
+            if view == "active" and meta["status"] == "done":
+                continue
+            if view == "completed" and meta.get("updated", 0) > anchor:
+                continue
+
+            if control == "ready" and meta["control"] in ("active", "paused"):
+                continue
+            elif control == "running" and meta["control"] != "active":
+                continue
+            elif control == "waiting" and meta["id"] not in open_dec_tracks:
+                continue
+            elif control not in ("all", "ready", "running", "waiting"):
+                if control not in ("active", "idle", "paused", "cancelled", "finished"):
+                    raise ValueError("Unknown control filter")
+                if meta["control"] != control:
+                    continue
+
+            doc = self.store.document(meta["id"])
+            area = doc.get("area") or []
+            if needle:
+                hay = " ".join(
+                    [meta["id"], doc.get("title", ""), doc.get("goal", ""), " ".join(area)]
+                ).lower()
+                if needle not in hay:
+                    continue
+
+            rows.append(
+                {
+                    "id": meta["id"],
+                    "revision": meta["revision"],
+                    "status": meta["status"],
+                    "control": meta["control"],
+                    "issue": meta.get("issue"),
+                    "pr": meta.get("pr"),
+                    "updated": meta.get("updated", 0),
+                    "title": doc.get("title"),
+                    "goal": doc.get("goal"),
+                    "trigger": doc.get("trigger"),
+                    "track_group": doc.get("group"),
+                    "priority": doc.get("priority", "Unspecified"),
+                    "area": json.dumps(area, ensure_ascii=False),
+                    "planning": _planning_summary(doc),
+                    "delivery": _delivery_summary(self.store, meta),
+                    "selectable": meta["status"] != "done"
+                    and meta["control"] not in ("active", "paused"),
+                    "activity": [],
+                }
+            )
+
+        if sort == "updated":
+            rows.sort(key=lambda r: (-r["updated"], r["id"]))
+        elif sort == "oldest":
+            rows.sort(key=lambda r: (r["updated"], r["id"]))
+        elif sort == "title":
+            rows.sort(key=lambda r: ((r["title"] or "").lower(), r["id"]))
+
+        result = _paginate(rows, limit, offset)
         result["asOf"] = anchor
         result["view"] = view
         return result
 
-    def detail(self, id_):
-        t = self.store.track(id_)
-        for key in ("document",):
-            t[key] = json.loads(t[key])
-        with self.store.connect() as c:
-            c.execute("BEGIN")
-            t["delivery"] = delivery_summary(self.store, c, id_)
-            triage = c.execute(
-                "SELECT id,body,created FROM triages WHERE track=? ORDER BY created DESC LIMIT 1",
-                (id_,),
-            ).fetchone()
-        try:
-            t["triage"] = (
-                {"id": triage["id"], "at": triage["created"], **object_value(triage["body"])}
-                if triage
-                else None
-            )
-        except (ValueError, TypeError):
-            t["triage"] = None
-        presentation = t["document"].pop("presentation", None)
-        t["documentView"] = {
-            "url": f"/documents/{id_}/{t['revision']}/index.html",
-            "format": presentation["format"] if presentation else "markdown",
-            "assets": len(presentation.get("assets", [])) if presentation else 0,
-        }
-        # Recheck explicit references before displaying a current integrity assertion.
-        try:
-            review = condition_evidence.review_view(self.store.path, t)
-        except (ValueError, TypeError, AttributeError):
-            review = None
-        # Heavy evidence is fetched only on demand, never shipped with a list or the initial detail.
-        for key in ("verification", "review", "landing"):
-            try:
-                value = object_value(review if key == "review" else t[key])
-            except (ValueError, TypeError):
-                value = None
-            t[key] = (
-                {
-                    k: value[k]
-                    for k in ("ok", "verdict", "head", "merged", "at", "conditions", "receipt")
-                    if k in value
-                }
-                if value
-                else None
-            )
-        return t
+    def detail(self, track_id: str) -> dict:
+        meta = self.store.track(track_id)
+        doc = self.store.document(track_id)
+        pres = self.store.read_track_artifact(
+            track_id, f"revisions/{meta['revision']}/presentation.json"
+        ) or {"format": "markdown", "assets": []}
+        verification = self.store.read_track_artifact(track_id, "verification.json")
+        latest_rev = evidence.latest_review(self.store, track_id)
+        landing = self.store.read_track_artifact(track_id, "landing.json")
+        triage_rec = self.store.read_track_artifact(track_id, "triage.json")
+        next_info = state_machine.next_action(self.store, track_id)
 
-    def evidence(self, id_, kind, **params):
+        return {
+            **meta,
+            "document": doc,
+            "documentView": {
+                "url": f"/documents/{track_id}/{meta['revision']}/index.html",
+                "format": pres.get("format", "markdown"),
+                "assets": len(pres.get("assets", [])),
+            },
+            "delivery": _delivery_summary(self.store, meta),
+            "nextAction": next_info,
+            "triage": triage_rec,
+            "verification": (
+                {k: verification[k] for k in ("ok", "outcome", "head", "at") if k in verification}
+                if verification
+                else None
+            ),
+            "review": (
+                {
+                    k: latest_rev[k]
+                    for k in ("verdict", "head", "at", "conditions", "counts", "round")
+                    if k in latest_rev
+                }
+                if latest_rev
+                else None
+            ),
+            "landing": (
+                {k: landing[k] for k in ("head", "merged", "at", "localSync") if k in landing}
+                if landing
+                else None
+            ),
+        }
+
+    def evidence(self, track_id: str, kind: str) -> dict:
         if kind not in ("verification", "review", "landing"):
             raise ValueError("Unknown evidence kind")
-        t = self.store.track(id_)
-        value = json.loads(t[kind]) if t[kind] else None
+        self.store.track(track_id)
         if kind == "verification":
-            if params:
-                value = read_log_range(self.store.path, id_, value, **params)
-            else:
-                logs = log_view(self.store.path, id_, value)
-                if value is not None or logs["latestExecution"] is not None:
-                    value = {
-                        **(value or {}),
-                        "logs": logs,
-                        "evidenceArtifacts": condition_evidence.available(self.store.path, t),
-                    }
-        elif params:
-            raise ValueError("Log ranges require verification evidence")
+            value = self.store.read_track_artifact(track_id, "verification.json")
         elif kind == "review":
-            value = condition_evidence.review_view(self.store.path, t)
-        return {"track": id_, "kind": kind, "value": value}
+            value = evidence.latest_review(self.store, track_id)
+        else:
+            value = self.store.read_track_artifact(track_id, "landing.json")
+        return {"track": track_id, "kind": kind, "value": value}
 
-    def activity(self, limit=25, offset=0):
+    def activity(self, limit: int = 25, offset: int = 0) -> dict:
         limit, offset = bounds(limit, offset)
         now = time.time()
-        source = """FROM tracks t
-          LEFT JOIN (
-            SELECT track,COUNT(*) AS task_count,
-              SUM(status='running') AS running,
-              SUM(status='queued') AS queued,
-              SUM(status='waiting') AS waiting,
-              SUM(status='running' AND (lease IS NULL OR lease<=?)) AS uncertain
-            FROM tasks WHERE status IN ('queued','running','waiting') GROUP BY track
-          ) a ON a.track=t.id
-          LEFT JOIN (
-            SELECT track,COUNT(*) AS decisions FROM decisions
-            WHERE status='open' GROUP BY track
-          ) d ON d.track=t.id
-          WHERE t.status<>'done' AND t.control NOT IN ('cancelled','finished')
-            AND (a.task_count>0 OR d.decisions>0)"""
-        with self.store.connect() as c:
-            c.execute("BEGIN")
-            result = page(
-                c,
-                """SELECT t.id,json_extract(t.document,'$.title') AS title,t.control,
-                  COALESCE(a.task_count,0) AS taskCount,
-                  COALESCE(a.running,0) AS running,
-                  COALESCE(a.queued,0) AS queued,
-                  COALESCE(a.waiting,0) AS waiting,
-                  COALESCE(a.uncertain,0) AS uncertain,
-                  COALESCE(d.decisions,0) AS decisions,
-                  json_extract(t.verification,'$.ok') AS verificationOk,
-                  json_extract(t.verification,'$.outcome') AS verificationOutcome,
-                  json_extract(t.verification,'$.complete') AS verificationComplete,
-                  json_extract(t.verification,'$.cancelled') AS verificationCancelled,
-                  json_extract(t.verification,'$.at') AS verificationAt,
-                  CASE WHEN a.running>0 THEN 'running'
-                    WHEN a.waiting>0 OR d.decisions>0 THEN 'waiting'
-                    ELSE 'queued' END AS status""",
-                source,
-                [now],
-                "t.id",
-                limit,
-                offset,
+        open_decs: dict[str, int] = {}
+        for dec in self.store.decisions(status="open"):
+            open_decs[dec["track"]] = open_decs.get(dec["track"], 0) + 1
+
+        rows = []
+        for meta in self.store.all_tracks():
+            if meta["status"] == "done" or meta["control"] in ("cancelled", "finished"):
+                continue
+            decs = open_decs.get(meta["id"], 0)
+            if meta["control"] != "active" and decs == 0:
+                continue
+            nxt = state_machine.next_action(self.store, meta["id"])
+            ver = self.store.read_track_artifact(meta["id"], "verification.json") or {}
+            rows.append(
+                {
+                    "id": meta["id"],
+                    "title": meta["title"],
+                    "control": meta["control"],
+                    "taskCount": 1,
+                    "running": 1 if meta["control"] == "active" and decs == 0 else 0,
+                    "queued": 0,
+                    "waiting": 1 if decs > 0 else 0,
+                    "uncertain": 0,
+                    "decisions": decs,
+                    "verificationOk": ver.get("ok"),
+                    "verificationOutcome": ver.get("outcome"),
+                    "verificationAt": ver.get("at"),
+                    "status": "waiting" if decs > 0 else "running",
+                    "delivery": _delivery_summary(self.store, meta),
+                    "current": {
+                        "id": f"next-{meta['id']}",
+                        "track": meta["id"],
+                        "kind": nxt["action"],
+                        "status": "waiting" if decs > 0 else "running",
+                        "purpose": nxt["reason"],
+                        "updated": meta.get("updated", now),
+                    },
+                }
             )
-            result["taskTotal"] = c.execute(
-                "SELECT COALESCE(SUM(a.task_count),0) " + source, (now,)
-            ).fetchone()[0]
-            for track in result["items"]:
-                track["delivery"] = delivery_summary(self.store, c, track["id"])
-                task = c.execute(
-                    "SELECT "
-                    + TASK_SUMMARY
-                    + " FROM tasks WHERE track=? AND status IN ('queued','running','waiting')"
-                    + " ORDER BY "
-                    + TASK_ORDER
-                    + " LIMIT 1",
-                    (track["id"],),
-                ).fetchone()
-                track["current"] = dict(task) if task else None
-                if task:
-                    attempt = c.execute(
-                        "SELECT id FROM attempts WHERE task=?"
-                        " ORDER BY started DESC,id DESC LIMIT 1",
-                        (task["id"],),
-                    ).fetchone()
-                    track["current"]["worker"] = read_worker(
-                        self.store.path, attempt["id"] if attempt else None
-                    )
+        result = _paginate(rows, limit, offset)
+        result["taskTotal"] = len(rows)
         result["observedAt"] = now
         return result
 
-    def activity_tasks(self, track, limit=10, offset=0):
+    def activity_tasks(self, track: str, limit: int = 10, offset: int = 0) -> dict:
         limit, offset = bounds(limit, offset)
-        with self.store.connect() as c:
-            c.execute("BEGIN")
-            return page(
-                c,
-                "SELECT " + TASK_SUMMARY,
-                "FROM tasks WHERE track=?",
-                [track],
-                TASK_ORDER,
-                limit,
-                offset,
-            )
+        nxt = state_machine.next_action(self.store, track)
+        items = [
+            {
+                "id": f"next-{track}",
+                "track": track,
+                "kind": nxt["action"],
+                "status": "waiting" if nxt["action"] == "awaiting-decision" else "running",
+                "purpose": nxt["reason"],
+                "updated": time.time(),
+            }
+        ]
+        return _paginate(items, limit, offset)
 
-    def decisions(self, limit=25, offset=0, track=None):
+    def decisions(self, limit: int = 25, offset: int = 0, track: str | None = None) -> dict:
         limit, offset = bounds(limit, offset)
-        with self.store.connect() as c:
-            c.execute("BEGIN")
-            return page(
-                c,
-                "SELECT d.*,json_extract(t.document,'$.title') AS title",
-                "FROM decisions d JOIN tracks t ON t.id=d.track WHERE d.status='open' AND t.control NOT IN ('cancelled','finished')"
-                + (" AND d.track=?" if track else ""),
-                [track] if track else [],
-                "d.created,d.id",
-                limit,
-                offset,
-            )
+        items = []
+        for dec in self.store.decisions(status="open", track=track):
+            if not self.store.track_exists(dec["track"]):
+                continue
+            meta = self.store.track(dec["track"])
+            if meta["control"] in ("cancelled", "finished"):
+                continue
+            items.append({**dec, "title": meta["title"]})
+        return _paginate(items, limit, offset)
 
-    def events(self, track=None, before=None, limit=25):
+    def events(
+        self, track: str | None = None, before: str | int | None = None, limit: int = 25
+    ) -> dict:
         limit, _ = bounds(limit)
-        where = []
-        args = []
-        if track:
-            where.append("track=?")
-            args.append(track)
-        if before:
-            where.append("seq<?")
-            args.append(int(before))
-        clause = (" WHERE " + " AND ".join(where)) if where else ""
-        with self.store.connect() as c:
-            # Event summary projection excludes full verification logs / remote effect payloads.
-            rows = [
-                dict(r)
-                for r in c.execute(
-                    "SELECT seq,type,track,at,substr(COALESCE(json_extract(body,'$.summary'),json_extract(body,'$.error'),json_extract(body,'$.purpose'),json_extract(body,'$.kind'),''),1,350) AS summary FROM events"
-                    + clause
-                    + " ORDER BY seq DESC LIMIT ?",
-                    (*args, limit + 1),
-                )
-            ]
-        return {
-            "items": rows[:limit],
-            "next": rows[limit - 1]["seq"] if len(rows) > limit else None,
-        }
-
-    def task(self, id_):
-        with self.store.connect() as c:
-            w = c.execute("SELECT * FROM tasks WHERE id=?", (id_,)).fetchone()
-            if not w:
-                raise ValueError("Unknown task")
-            a = c.execute(
-                "SELECT * FROM attempts WHERE task=? ORDER BY started DESC,id DESC LIMIT 1", (id_,)
-            ).fetchone()
-            r = c.execute(
-                "SELECT * FROM results WHERE task=? ORDER BY created DESC LIMIT 1", (id_,)
-            ).fetchone()
-        # Reuse the response attempt; a second lookup could select a newer attempt.
-        launch = read_launch(self.store.path, a["id"] if a else None)
-        record = launch["record"] or {}
-        public = {}
-        if record.get("execution_mode") in ("orca-native", "orca-interactive"):
-            public["execution_mode"] = record["execution_mode"]
-            for key in ("worktree", "session", "turn"):
-                if isinstance(record.get(key), str):
-                    public[key] = record[key]
-            terminal = record.get("terminal")
-            if isinstance(terminal, dict) and isinstance(terminal.get("handle"), str):
-                public["terminal"] = {"handle": terminal["handle"]}
-        return {
-            "task": dict(w),
-            "attempt": dict(a) if a else None,
-            "worker": read_worker(self.store.path, a["id"] if a else None),
-            "result": json.loads(r["body"]) if r else None,
-            # Expose runtime labels and explicitly selected resource identifiers only.
-            "launch": {
-                **({"record": public} if public else {}),
-                "attempt": launch["attempt"],
-                "evidence": launch["evidence"],
-                "summaries": {
-                    language: describe_launch(launch["record"] or {}, language)
-                    for language in LANGUAGES
-                },
-            },
-        }
-
-    def watches(self, status="open", limit=25, offset=0):
-        limit, offset = bounds(limit, offset)
-        if status not in ("open", "resolved", "dismissed", "promoted", "all"):
-            raise ValueError("Unknown watch status")
-        where = "FROM watches" + ("" if status == "all" else " WHERE status=?")
-        with self.store.connect() as c:
-            c.execute("BEGIN")
-            result = page(
-                c,
-                "SELECT *",
-                where,
-                [] if status == "all" else [status],
-                "created DESC,id",
-                limit,
-                offset,
+        before_seq = int(before) if before else None
+        raw = self.store.events(track=track, before=before_seq, limit=limit)
+        formatted = []
+        for ev in raw["items"]:
+            body = ev.get("body") or {}
+            summary = (
+                body.get("summary")
+                or body.get("reason")
+                or body.get("action")
+                or body.get("title")
+                or ""
             )
-        for row in result["items"]:
-            row["body"] = json.loads(row["body"])
-        return result
+            formatted.append(
+                {
+                    "seq": ev["seq"],
+                    "type": ev["type"],
+                    "track": ev.get("track"),
+                    "at": ev["at"],
+                    "summary": str(summary)[:350],
+                }
+            )
+        return {"items": formatted, "next": raw["next"]}
+
+    def watches(self, status: str = "open", limit: int = 25, offset: int = 0) -> dict:
+        limit, offset = bounds(limit, offset)
+        items = self.store.watches(status=status)
+        wrapped = [
+            {
+                "id": w["id"],
+                "track": w.get("track"),
+                "status": w["status"],
+                "created": w["created"],
+                "body": w,
+            }
+            for w in items
+        ]
+        return _paginate(wrapped, limit, offset)

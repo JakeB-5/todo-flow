@@ -4,7 +4,7 @@
 
 [README](README.ja.md) · [エージェントのインストール](AGENT_INSTALL.ja.md) · [運用](OPERATIONS.ja.md) · [デモ](DEMO.ja.md)
 
-<!-- translation-source: UPDATES.md; source-sha256: e0039bd400632ee32c96480283835c0299cdb8669c58e31925ead1e79af4c06c; status: translated -->
+<!-- translation-source: UPDATES.md; source-sha256: 690b9bf008a1b442172d5ddae9c1c1fe05117d56f4b3760d9e455c1b06ffebfb; status: translated -->
 
 共有エンジンを一度更新してから、各プロジェクトにインストールされたスキルを更新します。プロジェクトの文書と実行記録は既存の状態ディレクトリに残ります。更新はプロジェクトを再初期化せず、保留中の作業も開始しません。
 
@@ -189,7 +189,7 @@ todo-flow --state /absolute/project/todo update-skills \
   --target /absolute/project/.agents/skills --recover
 ```
 
-エンジン置換の前に、絶対パスによる **ベース Python + 復旧ランナーのコマンド**が表示されます。その行を保存してください。ランナーは置換される環境の外、`TODO_FLOW_HOME/engine-updates/ID/engine_updates.py` にあります。更新途中で CLI エントリーポイントが消えた場合は、表示されたコマンドに `--recover` を付けて実行してください。永続的なレシートを使って以前のインストールを復元するため、動作中のダッシュボードやモデルは不要です。
+エンジン置換の前に、絶対パスによる **ベース Python + 復旧ランナーのコマンド**が表示されます。その行を保存してください。ランナーは置換される環境の外、`TODO_FLOW_HOME/engine-updates/ID/upgrade.py` にあります。更新途中で CLI エントリーポイントが消えた場合は、表示されたコマンドに `--recover` を付けて実行してください。永続的なレシートを使って以前のインストールを復元するため、動作中のダッシュボードやモデルは不要です。
 
 レシート、変更できない更新前コピー、置換により退避したディレクトリは確認用に保持します。ローカルパスやカスタマイズされたスキル内容を含む可能性があるため、Git や公開報告には含めないでください。保存期間に基づく自動削除はまだ実装されていません。復旧を迂回するために pending マーカーを手動削除しないでください。
 

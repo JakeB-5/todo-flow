@@ -4,7 +4,7 @@
 
 [README](README.ja.md) · [運用](OPERATIONS.ja.md) · [更新](UPDATES.ja.md) · [デモ](DEMO.ja.md)
 
-<!-- translation-source: AGENT_INSTALL.md; source-sha256: 91a1c6b7bd92fffce08b72274b66cfd8aa79147fa24d24cf049ce5c283855ed8; status: translated -->
+<!-- translation-source: AGENT_INSTALL.md; source-sha256: 258cc8a94ca48c3413ed428f54c8eb04e355a0016b7b51bf501f91fa6525a18c; status: translated -->
 
 ユーザーが依頼した範囲に従ってください。既存のインストール、設定、許可を再利用します。この文書自体は、作業の実行や変更のランディングを許可するものではありません。許可済みで元に戻せる準備を完了し、不足している判断やユーザー自身が行う必要のある認証だけを尋ねてください。
 
@@ -29,86 +29,68 @@ Claude セッションでは `.claude/skills` を使ってください。別々�
 
 ## 2. ツールと認証を準備する
 
-Python 3.11 以上、uv、Git、および選択した認証済みの Claude/Codex CLI を確認してください。GitHub 連携には、認証済みの `gh` と実際の対象リモートへのアクセスも必要です。ユーザーの依頼に根拠がなければモデルを変更しないでください。認証情報を文書、設定、出力に含めないでください。
+Python 3.11+、uv、Git、認証済みのコーディングエージェント CLI（**Claude Code (`claude`)**、**Codex (`codex`)**、または **Gemini Antigravity (`agy`)**）を確認します。GitHub PR 連携には認証済み `gh` も必要です。Orca CLI は任意です（起動中は優先使用、なければ標準 `git worktree` で動作）。`todo-flow doctor` で環境を診断します。認証情報は文書・設定・出力に含めないでください。
 
-リリースを新規インストールする場合、チェックアウトは不要です。
-
-```sh
-uv tool install https://github.com/JakeB-5/todo-flow/releases/download/v0.0.9/todo_flow-0.0.9-py3-none-any.whl
-export PATH="$(uv tool dir --bin):$PATH"
-todo-flow --version
-trackrun --version
-```
-
-公式リポジトリは [https://github.com/JakeB-5/todo-flow](https://github.com/JakeB-5/todo-flow) です。リリース成果物とチェックサムは [GitHub Releases](https://github.com/JakeB-5/todo-flow/releases) にあります。ソース開発を依頼された場合は、TODO Flow のチェックアウトからインストールしてください。
+ソースまたは公開リリース wheel からインストールします：
 
 ```sh
 cd "$FLOW_SOURCE"
 uv sync --frozen
 uv tool install .
 export PATH="$(uv tool dir --bin):$PATH"
-todo-flow --help
-trackrun --help
+todo-flow --version
+trackrun --version
+todo-flow doctor
 ```
 
-互換性のある既存のインストールを再利用してください。再インストールの前に PATH を調べます。共有エンジンを置き換える前に、ほかの実行中プロジェクトを考慮してください。文書に記載された GitHub リリースの wheel を使い、別のインデックスにある同名パッケージがこのプロジェクトだと仮定しないでください。
+公式リポジトリは [https://github.com/JakeB-5/todo-flow](https://github.com/JakeB-5/todo-flow)、リリース成果物とチェックサムは [GitHub Releases](https://github.com/JakeB-5/todo-flow/releases) にあります。
 
-`0.0.2` では、必要に応じたファイル読み取りと、ターミナルを優先するワーカーが追加されました。既存の `0.0.1` インストールでこれらを使うには、エンジンとプロジェクトスキルの更新が必要です。[更新ガイド](UPDATES.ja.md)に従ってください。新しいランチャーの既定値は `auto` です。Orca、設定済みターミナルまたは既存の tmux を使い、その後に headless を使います。ワーカーが自動で動くという理由だけで headless を強制しないでください。[ワーカーの実行](OPERATIONS.ja.md#worker-context-and-terminal-launchers)を参照してください。
-
-`0.0.3` では、統合修正を現在のベースに接続し、ランディング前に新たな検証と独立レビューを要求するようになりました。この修正を受け取るには共有エンジンを更新してください。[修正の動作](OPERATIONS.ja.md#review-landing-and-completion)を参照してください。
-
-`0.0.9` には、提案コミットの分離、正確な候補チェックアウトの確認、宣言された検証入力の同一性確認、永続的なプロセスクリーンアップ、個数制限のない実行ごとのターミナルクリーンアップ、ネイティブ Orca/Codex セッションのサポートが含まれます。ワーカーには既定の制限時間がありません。ネイティブのサイドバー状態、実行中のキャンセル、所有権を検証したワークツリーのクリーンアップは、それぞれ所有権の境界を維持します。チェックアウト内の既存の手動変更は保持され、復旧の判断が必要になることがあります。自動でリセットしたりステージングしたりしないでください。
+バージョン `2.0.0`（V2）は v1 の読み取り専用 JSON 提案ホストエンジンを廃止し、独立ワークツリー内で直接編集・検証・コミットする直接実行ワーカーと共有の決定論的状態遷移（`todo-flow next`）へ刷新しました。また Claude Code・Codex に加えて **Gemini Antigravity (`agy`)** を標準サポートします。既存の `format: 1` 状態ディレクトリは保護・検出されるため、v1 から移行する際は新しい V2 状態ディレクトリを初期化してください。[アップデートガイド](UPDATES.ja.md)、[ワーカー実行](OPERATIONS.ja.md#worker-context-and-terminal-launchers)、[統合・修復動作](OPERATIONS.ja.md#review-landing-and-completion)を参照してください。
 
 ## 3. プロジェクトを設定する
 
-初期化済みなら既存の状態設定を読み、ワーカー、言語、検証、範囲、エンドポイントを再利用してください。実行中に `init` を再実行したり、実行設定を編集したりしないでください。
+初期化済みなら `STATE/config.json` を再利用してください。実行中に `init` をやり直さないでください。
 
-新規プロジェクトでは、実際のプロジェクトから値を取得します。
+新規プロジェクトでは実際の値で初期化します：
 
 | 設定 | 取得元 |
 |---|---|
-| `--repo`, `--state` | 対象の Git ルートと、別に設けたプロジェクトの正本状態 |
-| `--language en`, `--language ko`, `--language ja`, `--language zh-CN` | ユーザーが選択した主言語 |
-| `--base`, 任意の `--github` | 実際のリモート/ベースと GitHub の所有者/リポジトリ |
-| `--worker` | ユーザーが選択した、または利用可能な認証済み Claude/Codex CLI |
-| `--verify` | 動作する既存の検証コマンドを JSON argv で表したもの |
-| `--context`, `--write` | `0.0.2` の探索ヒント（`0.0.1` ではスナップショット選択）と許可された書き込みパターン |
-| エンドポイント | 既定値は `review`。ランディングが許可済みなら `--endpoint land --allow-land` を使用 |
+| `--repo`, `--state` | 対象 Git ルートと独立した V2 状態ディレクトリ |
+| `--language en\|ko\|ja\|zh-CN` | ユーザーが選んだ主要言語 |
+| `--base`, 任意 `--github` | ベースブランチと任意の GitHub `OWNER/REPO` |
+| `--provider auto\|claude\|codex\|agy\|command` | 既定のコーディングエージェント CLI |
+| `--launcher auto\|orca\|git\|headless` | ワークツリー・セッションバックエンド（`auto` は Orca 優先、未導入時は `git worktree`） |
+| `--verify` | exact-HEAD 検証用の JSON argv 配列（複数指定可） |
+| `--endpoint review\|land\|done` | 完了目標境界（既定 `done`） |
 
-設定する前に検証コマンドを実行してください。既存の失敗を隠さず報告します。秘密情報を含むファイルを除外してください。実行には初回コミット、Git の作成者情報、`origin` が必要です。それを含む依頼がない限り、不足するリモートの作成、無関係な作業のコミット、履歴のリセットを行わないでください。
-
-Python プロジェクトの例です。値と言語を置き換えてください。
+Python プロジェクトの例：
 
 ```sh
 todo-flow --state "$FLOW_STATE" init \
-  --repo "$FLOW_PROJECT" --base main --worker codex --language en \
-  --verify '["python3","-m","unittest","discover","-v"]' \
-  --write 'src/*.py' --write 'tests/*.py' \
-  --context 'src/*.py' --context 'tests/*.py' --context README.md
+  --repo "$FLOW_PROJECT" --base main --provider auto --language ja \
+  --verify '["python3","-m","unittest","discover","-v"]'
 ```
-
-対応する GitHub アダプターを使う場合に限り `--github OWNER/REPOSITORY` を追加してください。Forgejo や複数リポジトリをまとめた成果の引き渡しは未実装です。プロジェクトの既存ポリシーまたはローカルの Git 除外設定で、ランタイム記録の誤コミットを防いでください。すでにバージョン管理されているトラック台帳の追跡を解除しないでください。
 
 ## 4. スキルをインストールしてダッシュボードを開く
 
 ```sh
-todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS"
+# Claude Code (.claude/skills) と Codex・Gemini agy (.agents/skills) へ一括インストール
+todo-flow --state "$FLOW_STATE" install-skills --agent all
+# 特定のプロバイダーのみ指定する場合：
+todo-flow --state "$FLOW_STATE" install-skills --agent agy
 todo-flow --state "$FLOW_STATE" serve --port 8765
 ```
 
-インストーラーは既存のディレクトリを保持し、各インストール済みスキルの `project.json` に言語と状態を記録します。初期化済みプロジェクトの言語を継承します。単独インストールでは `--language en|ko|ja|zh-CN` を指定できます。初期化済みプロジェクトと矛盾する明示的な値は拒否されます。一つの競合を解決するためにスキルディレクトリ全体を置き換えないでください。既存のインストールには `update-skills --target PATH --dry-run` を使って競合を確認し、依頼された更新範囲でのみ適用します。マニフェストの引き継ぎとロールバックは [UPDATES.ja.md](UPDATES.ja.md) を参照してください。
+インストーラーは既存ディレクトリを保護し、`--alias ROLE=NAME` なしに管理外の同名スキルを上書きしません。また各スキルの `project.json` に状態と言語を記録します。更新時は `todo-flow update-skills --target PATH --dry-run` で競合を事前確認してください。バックアップとロールバックは [UPDATES.ja.md](UPDATES.ja.md) を参照してください。
 
 <a id="coexist-with-occupied-skill-names"></a>
 
 ### 使用済みのスキル名と共存する
 
-競合がなければ、既存の九つの名前をすべて維持します。`todo`、`track-picks`、`trackrun`、`track-run`、`watchlist`、`track-work`、`track-review`、`track-land`、`track-triage` です。エイリアスを使えるのは、正規名が使用済みで、この TODO Flow インストールがまだ所有していない場合だけです。`todo-flow install-skills --help` に `--alias` があることを確認してください。古いリリースでは、許可されたインストール/更新手順を通じて、この機能を含むソースビルドが必要になる場合があります。
-
-まず対象を調べてください。次の例は、別のワークフローが `todo`、`track-picks`、`track-run`、`watchlist` の四つだけを使用し、提案する四つのエイリアスがすべて未使用であると仮定しています。実際に競合する名前のエイリアスだけを指定してください。Codex では `.agents/skills`、Claude では `.claude/skills` を使います。
+競合がなければ V2 同梱のスキル名（`todo`、`track-picks`、`trackrun`、`track-run`、`watchlist`、`track-work`、`track-review`、`track-land`、`track-triage`）をそのまま使い、使用済みの名前のみ `--alias ROLE=NAME` を指定します：
 
 ```sh
-FLOW_SKILLS="$FLOW_PROJECT/.claude/skills"
-# Choose this separate STATE before initialization if another tool owns todo/.
+FLOW_SKILLS="$FLOW_PROJECT/.agents/skills"
 FLOW_STATE="$FLOW_PROJECT/todo-flow-state"
 todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS" \
   --alias todo=flow-todo \
@@ -116,34 +98,6 @@ todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS" \
   --alias track-run=flow-track-run \
   --alias watchlist=flow-watchlist
 ```
-
-初期化済みの TODO Flow プロジェクトでは、既存の STATE を維持してください。新規プロジェクトでは、インストール前に、選択した別の STATE で手順 3 を実行します。別のツールの状態に重ねて初期化しないでください。インストーラーは、そのツールの `project.json` を TODO Flow のコンテキストとして取り込みません。
-
-エイリアスが使用済みなら、スキルファイルを変更する前にインストール全体が失敗します。エラーには役割とエントリーポイントが示されます。未使用のエイリアス、またはエージェントが対応する別のインストール先を選んでください。既存のファイルとシンボリックリンクを保持します。別のワークフローを取り込むために `--adopt` を使わないでください。引き継ぎは、一致する旧形式の TODO Flow バンドルに限られます。競合のない役割の名前を変更しないでください。
-
-返された `entrypoints` マッピング（正規の役割 → インストール名）、`state`、`language` を確認し、各インストール名の `SKILL.md` と隣接する `project.json` を読んでください。この例では、エージェントに `flow-todo`、`flow-track-picks`、`flow-watchlist` の使用を依頼します。元の名前は引き続き別のワークフローに属します。`flow-track-run` は、変更されていない `trackrun` スキルにリンクします。インストールされた役割表は、九つすべての TODO Flow の役割を実際のエントリーポイントに結び付けます。Claude では、対象プロジェクトで開いたセッションで名前を確認してください。検出結果が更新されていなければ、新しいセッションを開くか、`.claude/skills/flow-todo/SKILL.md` を明示的に読んでください。
-
-エイリアスはシェルコマンドを変更しません。引き続き `todo-flow --state "$FLOW_STATE" ...` と `trackrun --state "$FLOW_STATE" ACTUAL_TRACK_ID` を使います。インストールマニフェストを保持してください。更新時は `--alias` を繰り返さなくても保存済みのマッピングを再利用します。
-
-```sh
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS" --dry-run
-# After reviewing the plan and resolving any conflicts:
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS"
-# Only when an interrupted update is reported:
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS" --recover
-# To undo a completed update, use its actual returned backup ID:
-todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS" --rollback BACKUP_ID
-```
-
-上のコマンドは、まず計画を確認して競合を解決してから適用します。`--recover` は更新の中断が報告された場合だけ使ってください。完了した更新を元に戻す場合は、実際に返されたバックアップ ID を使います。
-
-同梱ファイルが変わっていなければ、ローカル編集は保持されます。ローカルと同梱ファイルの両方が変わった場合、調整のため更新全体が中止されます。ロールバックは後から加えられた編集を破棄せず、処理を拒否します。復旧とロールバックは、所有するファイル、マッピング、コンテキストをバックアップから復元し、別のワークフローは管理しません。未知のマニフェスト形式は拒否されます。この検査を回避するためにマニフェストを削除しないでください。
-
-`tests/test_skill_coexistence_bundle.py` の七つの回帰テストは、`.agents/skills` と `.claude/skills` の両方で、実際の九つのスキルバンドルの使い捨てコピーを使います。既定名の維持、四つの同時競合、使用済みエイリアスの拒否、既存ファイルとシンボリックリンク、インストールされた frontmatter、役割リンク、テンプレートのバイト列、STATE、CLI の例の保持を確認します。エイリアス更新のテストでは、ローカル編集、ベースラインとマッピングの保持、競合時の更新全体の拒否、中断からの復旧、ロールバック、未知のマニフェスト形式を確認します。`uv run python -m unittest discover -s tests -p 'test_skill_coexistence_bundle.py' -v` で実行し、評価対象の候補に対する実際の結果を報告してください。これらの合格は、ファイルシステム構成とメタデータの証拠です。Claude の起動、セッションでのスキル検出の確認、モデルの呼び出しは行いません。実際の Claude の検出とモデル呼び出しは別途報告する必要があります。この fixture はどちらも実行せず、実行したことを意味しません。
-
-ダッシュボードは継続して動くターミナル/プロセスで実行してください。ポートが使用中なら無関係なサーバーを終了せず、空いているポートを使います。実際の URL、プロジェクト、既定言語を確認してください。表示言語の切り替えはブラウザ内でプロジェクトごとに保存されます。ワーカーの言語を変えたり、過去の文書を翻訳したりはしません。
-
-現在のエージェントセッションが新しいスキルを検出しない場合は、インストールされた `SKILL.md` を直接読み、検出に新しいセッションが必要かどうかを説明してください。
 
 ## 5. 最初の実際の要件を登録する
 

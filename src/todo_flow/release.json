@@ -1,7 +1,7 @@
 {
-  "manifest_version": 1,
-  "state_formats": [1],
-  "config_formats": [1],
-  "worker_protocols": [1, 2],
-  "skill_protocols": [1]
+  "manifest_version": 2,
+  "state_formats": [2],
+  "config_formats": [2],
+  "worker_protocols": [3],
+  "skill_protocols": [2]
 }
