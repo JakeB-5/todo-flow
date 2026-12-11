@@ -7,7 +7,7 @@ from pathlib import Path
 import secrets
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import documents
+from . import documents, picks
 from .projections import Dashboard
 from .release import CONTRACTS, VERSION
 from .store import Conflict, Store, encode
@@ -121,6 +121,8 @@ def serve(store: Store, port: int = 8765) -> None:
                         result = dashboard.events(**params)
                     elif path.startswith("/api/tasks/"):
                         result = dashboard.task(unquote(path.split("/")[-1]))
+                    elif path == "/api/picks":
+                        result = picks.evaluate_picks(store, group=params.get("group"))
                     elif path == "/api/watches":
                         result = dashboard.watches(**params)
                     else:

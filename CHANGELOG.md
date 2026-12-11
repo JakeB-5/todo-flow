@@ -4,6 +4,17 @@ User-visible behavior, compatibility, important fixes and repository changes. Th
 
 ## Unreleased
 
+## 2.0.1 — 2026-12-11
+
+- **Unlimited default parallel tracks (`--jobs 0`)**: Removed the default 2-track concurrency cap in `trackrun` / `driver.run_tracks()` so all explicitly selected tracks run in parallel by default; pass optional `--jobs N` (`N >= 1`) only when throttling is desired.
+- **V2 dashboard alignment & visual redesign**:
+  - Integrated `picks.evaluate_picks()` into dashboard `overview()`, `tracks()`, and `/api/picks`: tracks with unmet dependencies or open decisions are marked `blocked` / non-selectable (`control=blocked` filter added), and ready tracks surface in an interactive **Parallel Waves** bar with one-click wave selection and shared-area overlap warnings.
+  - Added an 8-stage **V2 Pipeline Stepper** (`Worktree → Verify → Review → Land → Triage → Local sync → Cleanup → Done`), live `nextAction` command hint copy, branch/review-round metadata, and an inspectable **Cleanup receipt** (`/api/tracks/<id>/evidence/cleanup`) in Track Detail.
+  - Added a V2 `trackrun` command builder (`--provider` / `--endpoint` live preview) in the floating selection dock and clickable option chips on open decision cards.
+  - Fixed V2 boolean `verificationOk` (`true`/`false` and `outcome: "omitted"`) display in Activity, removed spurious `"Landing evidence is missing."` noise on unstarted tracks, localized all V2 event types/steps across all four languages (`en`, `ko`, `ja`, `zh-CN`), and guarded `null` track links in the event timeline.
+  - Rebuilt `style.css` into a cohesive light/dark design system preserving full WCAG contrast compliance (`>= 4.5:1` text, `>= 3.0:1` boundaries).
+- **Updated documentation**: Added a dedicated `What changed in 2.0 (v2 vs. v1)` comparison & migration section across all four README guides (`en`, `ko`, `ja`, `zh-CN`) and synchronized `OPERATIONS` concurrency docs.
+
 ## 2.0.0 — 2026-12-11
 
 - **Architectural reset (Option A)**: Replaced the v1 read-only JSON file-proposal host engine (~18k LOC across 80 modules) with a lean deterministic workflow spine (~5k LOC across 19 modules). Coding agents now work directly inside their isolated track worktrees—editing files, running focused tests locally, iterating quickly, and committing on track branches.

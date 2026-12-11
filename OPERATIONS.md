@@ -83,7 +83,7 @@ The dashboard opens `/documents/ID/REVISION/index.html`. Use HTTP rather than `f
 - Execute concrete IDs with trackrun. Different tracks use separate worktrees. Workers choose bounded useful next work from durable context.
 - Active TODOs use a continuous list without page buttons. Completed tracks have a separate searchable archive with incremental loading.
 
-`--jobs N` limits concurrent tasks in one driver (default 2), not selected tracks. `--max-tasks N` limits assignments in one run (default 100). Pending work remains in files when that limit is reached. Terminals have no separate count limit: old `terminal_concurrency`, `terminal_idle_limit` and capacity ledgers no longer participate in launch admission. Cleanup inspects only the current execution; an old or unconfirmed UI tab does not block other workers.
+By default, `trackrun` runs all selected track IDs in parallel with no fixed concurrency cap (`--jobs 0`). Pass optional `--jobs N` (`N >= 1`) only when you want to cap simultaneous tracks in one driver invocation. Terminals have no separate count limit: old `terminal_concurrency`, `terminal_idle_limit` and capacity ledgers no longer participate in launch admission. Cleanup inspects only the current execution; an old or unconfirmed UI tab does not block other workers.
 
 ```sh
 # Optional: submit to an already running driver.

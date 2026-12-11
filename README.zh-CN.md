@@ -2,17 +2,17 @@
 
 **选好工作，让智能体接力推进。**
 
-把选中的 TODO 转化为并行工作、独立评审和经过验证的交付。文件在会话结束后依然保留，仪表盘让你了解谁正在做什么。
+把选中的 TODO 转化为并行 worktree 执行、独立 exact-HEAD 审查和经过验证的交付——持久化文件跨越任何对话会话保留，本地仪表盘清晰呈现谁正在做什么。
 
 [English](README.md) · [한국어](README.ko.md) · [日本語](README.ja.md) · [简体中文](README.zh-CN.md)
 
 [安装](AGENT_INSTALL.zh-CN.md) · [运维](OPERATIONS.zh-CN.md) · [更新](UPDATES.zh-CN.md) · [演示](DEMO.zh-CN.md)
 
-[快速开始](#quick-start) · [技能用法](#use-skills) · [查看实际操作](#see-it-in-action) · [智能体指南](#for-agents) · [运维](OPERATIONS.zh-CN.md)
+[2.0 变更亮点](#whats-new-in-20) · [快速开始](#quick-start) · [技能用法](#use-skills) · [查看实际操作](#see-it-in-action) · [智能体指南](#for-agents)
 
-[![许可证：MIT](https://img.shields.io/badge/license-MIT-257854)](LICENSE) [![状态：开发中](https://img.shields.io/badge/status-development-d4a34b)](#current-scope) [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](pyproject.toml)
+[![许可证：MIT](https://img.shields.io/badge/license-MIT-257854)](LICENSE) [![发行版：v2.0.1](https://img.shields.io/badge/release-v2.0.1-257854)](https://github.com/JakeB-5/todo-flow/releases/tag/v2.0.1) [![Python: 3.11+](https://img.shields.io/badge/python-3.11%2B-3776ab)](pyproject.toml)
 
-<!-- translation-source: README.md; source-sha256: 5a25d56f3652de127763d3f9e50d3ad8bbb4717b29686ecee72af414d58e4f77; status: translated -->
+<!-- translation-source: README.md; source-sha256: c2773bfebd444f3c07a2b6501f0f377ebd2b1f17d99ffd2b50b6075797bab444; status: translated -->
 
 ## 15 秒了解 TODO Flow
 
@@ -26,6 +26,46 @@
 <!-- gitreels:end -->
 
 *GitReels 根据 README 生成的 15 秒简介。*
+
+<a id="whats-new-in-20"></a>
+
+## 2.0 发生了哪些变化（v2 vs. v1）
+
+**TODO Flow 2.0.0** 是一次围绕现代编码智能体实际工作方式进行的架构重构。
+
+在 v1（`0.0.1`–`0.1.2`）中，编码智能体运行在只读沙箱内，通过返回 JSON 文件内容提案，依赖约 18,000 行代码（约 80 个模块）的宿主引擎去应用补丁、运行验证、抓取会话记录并编排多步修复任务。这种间接层导致多文件重构、本地测试迭代、删除文件以及接入新智能体 CLI 既缓慢又脆弱。
+
+在 **v2（`2.0.0`）**中，编码智能体**直接在每条轨道独立的 worktree 中工作**——自由编辑、删除或重命名文件、就地运行定向测试并在轨道分支上提交；同时由约 5,000 行代码（19 个模块）的精简确定性 CLI 主干统一守住工作流、验证证据、独立审查、合入、分诊、本地同步与清理边界。
+
+| 维度 | v1 (`0.0.1`–`0.1.2`) | v2 (`2.0.0`) |
+|---|---|---|
+| **工作器执行模式** | 只读智能体返回 JSON 文件内容提案并由宿主代为打补丁；不支持文件删除和二进制编辑；每次小修改都需要经宿主往返。 | **直接执行工作器**在各自独立的轨道 worktree 中直接编辑、删除、运行定向测试并在轨道分支上提交。 |
+| **编排引擎** | 约 80 个模块（约 18k LOC），包含分离的认领、提案、任务队列、修复引擎以及 SQLite 缓存。 | 约 19 个模块（约 5k LOC）中的**单一共享确定性状态机**（`todo-flow next --track ID`），同时驱动单轨道技能会话与并行 `trackrun`。纯 JSON / HTML / Markdown 文件，不再依赖 SQLite 或 `ripgrep`。 |
+| **支持的编码智能体** | 通过定制 App Server / 会话记录封装支持 Claude Code (`claude`) 与 Codex (`codex`)。 | 一等支持 **Claude Code (`claude`)**、**Codex (`codex`)** 与 **Gemini Antigravity CLI (`agy`)**，并支持自定义 `--provider command`。可按角色混用（例如 `agy` 实现、`claude` 独立审查）。 |
+| **Worktree 与终端** | 紧耦合 Codex App Server 与 Claude 会话记录采集，终端封装复杂。 | **Orca 优先、标准 `git worktree` 兜底。** Orca 运行时自动在托管 Orca worktree 中打开可见交互会话；无 Orca 环境下平滑回退至标准 `git worktree`（按需支持显式 headless 模式）。 |
+| **审查循环与合入** | 除非预先配置 `allow_land`，否则默认在审查后停止；本地检出同步需手动处理；合并冲突需多步集成修复任务。 | 显式 `--endpoint review\|land\|done`（默认 `done`），受限的 `max_review_rounds`（默认 `3`）超限后升级为 `awaiting-decision`，合入冲突自动 `git merge --abort` 保护，强制原子分诊，并在 `done` 前执行安全的 `git pull --ff-only` 本地同步。 |
+| **状态与 CLI 兼容性** | `state_format: 1`（`.catalog.json` + SQLite 索引 + `--verify-preflight`、`--verify-related`、`--verify-concurrency`、`--worker-attempt-limit` 等旧参数）。 | **破坏性变更 `state_format: 2`**（`config_format: 2`、`worker_protocol: 3`、`skill_protocol: 2`）。v2 会检测旧 v1 目录并拒绝静默覆盖。 |
+
+### 保持不变的核心不变量
+
+v2 大幅简化了引擎，**但没有削弱任何交付质量或安全边界**：
+
+- **文件始终是权威来源：** 保留图表、图片、脚本和模拟的 HTML/Markdown 轨道计划及 JSON 回执跨越所有会话持续留存。
+- **清晰的人工控制边界：** 登记（`todo`）、只读选择（`picks` / 仪表盘）与显式执行（`trackrun IDs`）依然严格分离。
+- **exact-HEAD 验证：** `todo-flow verify` 将命令结果和日志绑定到精确的 Git HEAD 与 tree 摘要；候选树未变时自动复用通过回执；无需可执行检查的变更可用 `--skip-reason` 诚实记录省略原因。
+- **独立 exact-HEAD 审查：** 在全新的严格只读会话中针对精确候选 HEAD 进行审查，并带有矛盾校验（`verdict: met` 不能与 P0/P1 问题或未满足条件共存）。
+- **原子化合入后分诊与经验证的清理：** 已确认的合入必须先对所有发现与重叠 Watch 完成原子分诊（范围内缺陷无法逃逸到后续 TODO 或 Watch），完成本地 `base` 安全快进同步，并在 Git 与 Orca 中双重确认自有 worktree 已移除后，才能标记为 `done`。
+- **四语言仪表盘与受保护升级：** 保留支持实时决策回复、明暗主题与已完成归档的四语言（`en`、`ko`、`ja`、`zh-CN`）本地仪表盘，以及支持回滚的 `uv tool` 升级。
+
+<a id="migrating-from-01x-to-200"></a>
+
+### 从 `0.1.x` 迁移到 `2.0.0`
+
+v2 使用 `state_format: 2`，不会就地改写 `0.1.x`（`state_format: 1`）状态目录：
+
+1. **安装 `v2.0.1`：** 从 [v2.0.1 GitHub Release](https://github.com/JakeB-5/todo-flow/releases/tag/v2.0.1) 的 wheel 或源码（`uv tool install --reinstall .`）安装。
+2. **保留原有 v1 状态：** 备份或归档旧 `todo/` 目录，然后使用 `todo-flow init` 初始化全新的 v2 状态目录（或传入 `--state todo-v2`）。
+3. **安装 v2 技能：** 运行 `todo-flow install-skills --agent all`（为 Claude Code 安装至 `.claude/skills`，为 Codex 与 Gemini `agy` 安装至 `.agents/skills`）。
 
 <a id="quick-start"></a>
 
@@ -52,14 +92,14 @@
 
 ### 手动安装
 
-前提条件：**Python 3.11+、uv、Git，以及已认证的 Claude Code (`claude`)、Codex (`codex`) 或 Gemini Antigravity (`agy`) CLI**。GitHub PR 集成还需要已认证的 `gh`。Orca CLI 为可选组件（运行时自动优先使用，未安装时使用标准 `git worktree` 在任何环境均可运行）。从源码或发行包安装：
+前提条件：**Python 3.11+、uv、Git，以及已认证的 Claude Code (`claude`)、Codex (`codex`) 或 Gemini Antigravity (`agy`) CLI**。GitHub PR 集成还需要已认证的 `gh`。Orca CLI 为可选组件（运行时自动优先使用，未安装时使用标准 `git worktree` 在任何环境均可运行）。从 [v2.0.1 发行版](https://github.com/JakeB-5/todo-flow/releases/tag/v2.0.1) wheel 或本地源码安装：
 
 ```sh
 uv tool install .
 todo-flow --version
 ```
 
-在**目标项目**中初始化 V2 状态目录，为所使用的编码智能体安装技能，并启动本地仪表盘：
+在**目标项目**中初始化 V2 状态目录，为编码智能体安装技能，检查环境并启动本地仪表盘：
 
 ```sh
 cd /absolute/my-project
@@ -73,7 +113,7 @@ todo-flow doctor
 todo-flow serve --port 8765
 ```
 
-其他语言使用 `--language en`、`--language ko` 或 `--language ja`，默认智能体使用 `--provider auto|claude|codex|agy`。如需 GitHub PR 集成，添加 `--github OWNER/REPOSITORY`。
+其他语言使用 `--language en`、`--language ko` 或 `--language ja`，默认智能体使用 `--provider auto|claude|codex|agy`，默认完成边界使用 `--endpoint review|land|done`（默认 `done`）。如需 GitHub PR 集成，在 `init` 中添加 `--github OWNER/REPOSITORY`。
 
 保持仪表盘服务运行，打开 **http://127.0.0.1:8765**，然后按下方的技能示例继续操作。参见[详细设置与恢复指南](AGENT_INSTALL.zh-CN.md)。
 
@@ -92,26 +132,29 @@ todo-flow serve --port 8765
 | 执行你选定的轨道 ID | `$trackrun TRACK_ID` | `/trackrun TRACK_ID` | `运行 trackrun TRACK_ID` |
 | 重新评估条件性观察项 | `$watchlist` | `/watchlist` | `运行 watchlist` |
 
-1. **登记：** 使用 `todo` 技能调查需求并登记轨道 ID 与可评审的 HTML 计划（[计划示例](examples/retry-backoff.html)）。
-2. **评审与选择：** 打开 **http://127.0.0.1:8765** 仪表盘或运行 `todo-flow picks` / `track-picks`，查看可立即启动的轨道、待决策项、阻塞项与并行波次。
-3. **执行（V2 直接执行工作智能体 + 确定性 `next`）：** 在智能体会话或**目标项目终端**中执行：
+1. **登记：** 使用 `todo` 技能调查需求并登记轨道 ID 与可审查的 HTML 计划（[计划示例](examples/retry-backoff.html)）。
+2. **审查与选择：** 打开 **http://127.0.0.1:8765** 仪表盘或运行 `todo-flow picks` / `track-picks`，查看可立即启动的轨道、待决策项、阻塞轨道和无冲突并行波次。
+3. **执行：** 在智能体会话或**目标项目终端**中执行选定的轨道 ID：
 
 ```sh
-trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --jobs 2
+trackrun TRACK_ID_1 TRACK_ID_2 --provider auto
 ```
 
-在 **TODO Flow V2** 中，编码智能体（`claude`、`codex` 或 `agy`）**直接在各轨道独立的 worktree 内编辑代码、运行定向测试并在轨道分支上提交**（可用时优先使用 Orca worktree，否则使用标准 `git worktree`）。单轨道技能会话与非 LLM 并行驱动共享同一个确定性状态机（`todo-flow next --track ID`）：
-`prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → done`。
+单轨道技能会话与非 LLM 并行驱动共享同一个确定性评估器（`todo-flow next --track ID`）：
 
-如果找不到技能，请检查 `.agents/skills`（Codex 与 Gemini `agy`）或 `.claude/skills`（Claude Code），然后重新打开会话。如果使用了 `--alias` 别名，请使用对应别名。
+```text
+prepare-worktree → implement → verify → [open-pr] → review ↔ fix-loop → land → triage → sync-local → cleanup → complete → done
+```
 
-使用 `--endpoint review` 在独立 exact-HEAD 评审后停止，使用 `--endpoint land` 在合入并分诊后停止，默认 `--endpoint done` 会继续完成本地 `base` 快进同步（`git pull --ff-only`）以及经 Git/Orca 双重确认的 worktree 清理。
+如果找不到技能，请检查 `.agents/skills`（Codex 与 Gemini `agy`）或 `.claude/skills`（Claude Code），然后重新打开会话。如果使用了 `--alias` 别名，请调用对应别名（例如 `$flow-todo` / `/flow-todo`）。
+
+使用 `--endpoint review` 在独立 exact-HEAD 审查后停止，使用 `--endpoint land` 在合入并分诊后停止，默认 `--endpoint done` 会继续完成本地 `base` 快进同步（`git pull --ff-only`）以及经 Git + Orca 双重确认的 worktree 清理。
 
 ## 开发活动，最高增长至 33 倍
 
 ![从 TODO 到交付，每日提交活动达到 33 倍。](assets/metrics/workflow-impact.png)
 
-**登记、选择、运行。** 你决定方向；可替换的智能体负责调查、实现、验证和评审，并在获得授权后完成合入与分诊。
+**登记、选择、运行。** 你决定方向；可替换的智能体负责调查、实现、验证和独立审查，并在获得授权后完成合入、分诊、本地同步与清理。
 
 <sub>匿名的前身工作流记录：每日提交数从 2026 年 1 月的 9.3 次增加到 9 月的 316.3 次（9 月数据为 1–23 日）。这衡量的是提交活动，不是劳动生产率的实测倍数，也不是本软件包的基准测试。</sub>
 
@@ -132,43 +175,44 @@ trackrun TRACK_ID_1 TRACK_ID_2 --provider auto --jobs 2
 
 ![TODO Flow 循环：todo 登记计划，trackpicks 推荐轨道供你选择，trackrun 执行选中的 ID，watchlist 重新评估条件性观察。可执行的后续工作返回 todo。](assets/workflow/cycle-en.svg)
 
-**`todo` → `trackpicks` → `trackrun` → `watchlist` → `todo`。** 登记可供评审的计划，选择工作，执行选中的轨道，然后重新评估需要关注的事项。也可以直接在仪表盘中选择轨道。只有能接收新执行请求的轨道才启用复选框。标为 **Requested（已请求）**、**Paused（已暂停）** 或 **Pause requested（已请求暂停）** 的轨道不能再次选择。点击轨道标题查看详情；在详情中使用 **Resume（恢复）** 继续暂停的工作。`trackpicks` 只推荐工作，不启动工作进程。
+**`todo` → `track-picks` → `trackrun` → `watchlist` → `todo`。** 登记可供审查的计划，选择要执行的轨道，在并行 worktree 中运行所选轨道 ID，并随着代码库演进重新评估条件性观察。
 
-`trackrun` 默认在评审后停止。授权合入后，它会继续完成合入和分诊，包括重新评估该轨道尚未关闭的观察项。使用 `watchlist` 显式请求重新评估；可执行的发现会归入现有或新的 TODO。新的后续轨道等待你选择。这些是共享项目状态的入口，不是每条轨道都必须经历的固定阶段。
+- **只读选择：** `todo-flow picks` / `track-picks` 和仪表盘绝不会自行启动工作器。通过仪表盘可以审阅计划、筛选波次、复制选中 ID 的精确 `trackrun` 命令并回复待决人工决策。
+- **可配置的完成边界：** `trackrun` 默认目标是 `--endpoint done`（或你在 `init` 中设置的 `endpoint`）。需要停在独立审查后时传入 `--endpoint review`，需要停在合入与原子分诊后时传入 `--endpoint land`。
+- **显式人工控制：** 随时使用 `todo-flow pause|resume|cancel TRACK_ID` 暂停、恢复或取消轨道。当工作器或审查轮次上限升级出问题时，通过 `todo-flow answer DECISION_ID --text '...'` 或直接在仪表盘的 Activity 标签页回复。
+- **条件性观察：** 合入后会针对审查发现与重叠 Watch 触发合入后分诊。需要单独重评时使用 `watchlist`（`todo-flow watches` / `watch-add` / `watch-dispose`）；可执行的发现会提升为现有或新建的 TODO，等待你选择。
 
 <a id="see-it-in-action"></a>
 
 ## 查看实际操作
 
-**我们已开始在本仓库中使用 TODO Flow。** 请查看[实际配置、仪表盘截图和可复现的设置](examples/self-hosting/README.md)。初始快照中还没有登记轨道；后续会随实际工作运行记录执行结果。
+**我们同样在本仓库中使用 TODO Flow。** 请查看[实际配置、仪表盘截图和可复现的设置](examples/self-hosting/README.md)。
 
-![运行中的仪表盘：TODO 选择、活动、文档评审和归档](assets/demo/dashboard-tour.gif)
+![运行中的仪表盘：TODO 选择、活动、文档审查和归档](assets/demo/dashboard-tour.gif)
 
 *使用明确标注的合成数据，在真实仪表盘中录制。此界面导览不代表真实模型运行。*
 
 [仪表盘截图](assets/demo/dashboard-en.png) · [韩语仪表盘](assets/demo/dashboard-ko.png) · [复现演示](DEMO.zh-CN.md) · [计划预览](assets/demo/track-example.png) · [HTML 示例](examples/retry-backoff.html) · [真实 Issue → 已合并 PR](DEMO.zh-CN.md#查看此前的公开验收运行)
 
-导览展示了紧凑而连续的 TODO 列表、为 `trackrun` 选择轨道、当前工作进程与决策等待、内容丰富的轨道文档以及独立的已完成归档。要了解完整执行路径，请按照[双轨道操作步骤](DEMO.zh-CN.md#运行完整工作流)操作，或在一次性项目中运行文档所述的真实验收测试。
+导览展示了连续 TODO 列表、`trackrun` 的波次选择、当前工作器与决策等待、丰富的 HTML 轨道计划、验证/审查证据以及独立的已完成归档。了解完整执行路径，请参见[运行完整工作流](DEMO.zh-CN.md#运行完整工作流)。
 
 ## 为跨越会话的工作而设计
 
-| 你的需要 | TODO Flow 提供的能力 |
+| 你的需要 | TODO Flow 2.0 提供的能力 |
 |---|---|
-| 同时推进多项任务 | 选中的轨道在独立 Git 工作树中运行；工作进程负责有界的工作单元。 |
-| 会话结束后恢复 | 文档、认领记录、结果、问题和后续工作意图保存在可搜索的文件中。 |
-| 执行前评审计划 | HTML 文档保留图表、图片、脚本和模拟。Markdown 必须渲染为 HTML。 |
-| 了解谁在做什么 | 紧凑的仪表盘展示当前工作、负责人、等待事项和证据。已完成工作有独立归档。 |
-| 根据证据交付 | 针对准确候选版本的验证、独立智能体评审、经授权的合入，以及合入后分诊。 |
+| 并行推进多项任务 | 选中的轨道在独立的 Orca 或 Git worktree 中运行；编码智能体直接在各轨道分支编辑、测试并提交。 |
+| 按角色混用编码智能体 | 并行使用 Claude Code (`claude`)、Codex (`codex`) 与 Gemini Antigravity (`agy`)——例如一个模型实现、另一个模型独立审查。 |
+| 任意中断后干净恢复 | 计划、回执、审查裁定、分诊记录和待决问题均保存在原子化 JSON / HTML / Markdown 文件中；`todo-flow next --track ID` 根据当前可观测状态精确续接。 |
+| 执行前审查计划 | HTML 轨道文档保留图表、图片、脚本和交互式模拟；Markdown 自动渲染为 HTML。 |
+| 凭可验证证据交付 | exact-HEAD 验证回执、全新只读会话的独立审查、带冲突保护的单写入者合入、原子分诊、本地基线同步与经验证的 worktree 清理。 |
 
-适用于由独立变更组成的待办列表、跨会话工作，以及集成前评审多个候选变更。在开发分支上，工作进程接收工作空间和证据路径，然后自行搜索并读取相关文件。各发行版本的可用功能和剩余限制见[当前范围](#current-scope)。
-
-## 高级配置
+## 配置与工作流
 
 ### 与其他工作流共存
 
-没有名称冲突时，全部九个技能名称和现有调用方式保持不变。Codex 使用 `.agents/skills`，Claude 使用 `.claude/skills`。通过 `todo-flow install-skills --help` 检查是否支持 `--alias`；较早的发行版可能需要经过授权的更新，或包含此功能的源码构建。
+没有名称冲突时，全部 9 个内置 V2 技能（`todo`、`track-picks`、`trackrun`、`track-run`、`track-work`、`track-review`、`track-land`、`track-triage`、`watchlist`）保持规范名称。`install-skills --agent all` 会安装至 `.claude/skills`（Claude Code）和 `.agents/skills`（Codex 与 Gemini `agy`）。
 
-只为确实被其他工作流占用的名称设置别名。下例假设 `todo`、`track-picks`、`track-run` 和 `watchlist` 已被占用，而四个别名均未使用：
+仅为已被其他工作流占用的入口使用 `--alias ROLE=NAME`：
 
 ```sh
 FLOW_STATE=/absolute/my-project/todo-flow-state
@@ -178,116 +222,58 @@ todo-flow --state "$FLOW_STATE" install-skills --target "$FLOW_SKILLS" \
   --alias track-run=flow-track-run --alias watchlist=flow-watchlist
 ```
 
-已经初始化的 TODO Flow 项目应保留原有 STATE。如果其他工具拥有 `todo/`，请在初始化前选择独立 STATE，并向前面的 `init` 命令传入 `--state "$FLOW_STATE"`。不要在其他工具的状态上初始化，也不要用 `--adopt` 接管其技能。别名被占用时，整个技能安装都会中止；请选择未使用的别名或另一个受支持的安装目标。原有文件和链接会保留，未冲突的角色保持原名。
-
-检查安装报告中的 `entrypoints`（规范角色 → 安装名称）、`state`、`language`，以及各技能的 `project.json`。在此示例中，应要求智能体使用 `flow-todo`、`flow-track-picks`、`flow-track-run` 或 `flow-watchlist`；被占用的原始名称仍调用另一个工作流。`trackrun` 和内部角色保留原名，每个已安装的角色表都链接到实际 TODO Flow 入口。Shell 命令仍为 `todo-flow` 和 `trackrun`；独立 STATE 使用 `trackrun --state "$FLOW_STATE" ACTUAL_TRACK_ID`。
-
-更新会复用已保存的映射，无需重复指定别名：
+如果其他工具已占用 `todo/`，请在 `init` 之前选择独立的 `--state` 路径。若别名已被占用，整个安装会中止且不覆盖原有文件或链接。后续技能更新会自动复用已保存的映射：
 
 ```sh
 todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS" --dry-run
-# 审查计划并解决冲突后再应用：
+# 审查更新计划并解决冲突后再应用：
 todo-flow --state "$FLOW_STATE" update-skills --target "$FLOW_SKILLS"
 ```
 
-上游文件未改变时会保留本地修改；两边同时修改会使整个更新停止。请保留安装清单。`--recover` 和 `--rollback BACKUP_ID` 的用法见[共存、恢复与回滚](AGENT_INSTALL.zh-CN.md#coexist-with-occupied-skill-names)。一次性技能包测试检查文件布局、元数据和链接。真实 Claude 会话中的技能发现与模型调用是单独的检查，这些测试并不执行它们。若当前会话未刷新，请打开新会话，或显式读取已安装的 `SKILL.md`。
+上游文件未变更时会保留本地编辑；三方冲突会在修改任何文件前安全停止，可用 `--rollback BACKUP_ID` 恢复先前快照。参见[共存、恢复与回滚](AGENT_INSTALL.zh-CN.md#coexist-with-occupied-skill-names)。
 
-### 指定工作进程路由
+### 混用编码智能体与按角色路由
 
-在轨道的 `workerPlan` 中记录各角色的 `provider`、`model`、推理 `effort` 和选择依据 `basis`。使用 `trackrun TRACK_ID --worker-mode auto`、`--worker-mode codex-only` 或 `--worker-mode claude-only` 运行。`--worker-roles FILE.json` 提供显式的角色覆盖配置，参见[选择指南与完整示例](skills/todo/worker-routing.md)。限定单一供应商的模式需要允许的角色选择或项目默认值、配置档案；不兼容的推荐绝不会授权使用另一供应商。
+通过 `--provider auto|claude|codex|agy|command` 以及可选的 `--model`、`--effort`、`--mode`（如 `agy --mode accept-edits`）或 `--command-template`（含 `"{prompt}"` 的 JSON argv 数组）在每次运行时指定提供商。
 
-每个请求都会持久保存路由快照，包括 `--request-only`、驱动进程重启、暂停与恢复、修复与重试。重复启动时若没有路由选项，会保留原选择；显式重新选择只影响之后的尝试，不改变项目默认值、旧回执或尚未确认的启动。没有计划或路由选项的旧轨道继续使用原有单一或自定义适配器。`worker-selection.json` 记录所选值；原生执行回执单独记录供应商确认的值，这些值可能为 null。登记只推荐角色，不执行它们。轨道顶层的 `effort` 仍表示工作量估计。
+轨道文档也可以记录可选的 `workerPlan`，分别为 `work` 与 `review` 推荐不同的提供商、模型或推理强度——例如由 `agy` 实现并由 `claude` 独立审查（或反之）。`trackrun` 上的显式 CLI 参数始终优先。参见 [V2 工作器路由指南](skills/todo/worker-routing.md)，并可随时运行 `todo-flow doctor` 检查本机已就绪的智能体 CLI。
 
-### 限制请求的工作进程尝试次数
+### Worktree 后端与启动器模式
 
-如需明确限定请求，请使用 `trackrun TRACK_ID --worker-attempt-limit 10` 或 `todo-flow --state STATE start TRACK_ID --worker-attempt-limit 10`。正整数上限分别应用于每个选中轨道的请求。省略时保留现有的请求无限制策略。`--max-tasks` 仍默认为 100，只限制一次驱动进程调用处理的任务数；重启该进程不会重置请求的工作进程尝试上限。
+通过 `--launcher auto|orca|git|headless` 控制轨道 worktree 和智能体会话的启动方式：
 
-评估、实现、独立评审、分诊和观察尝试会在认领时原子地预占一次额度。失败或中断的尝试仍计入使用量，包括工作进程启动前的失败。宿主验证、合入和完成任务不消耗工作进程尝试额度。`budgets/` 中的文件保留上限和累计使用量；`status`、驱动进程输出、决策和预算事件展示使用量、候选 HEAD 和剩余任务。预算耗尽后的停止会保留结果与未完成义务，不表示目标已完成。
+- **`auto`（默认）：** Orca 运行时优先使用托管 Orca worktree 与可见交互会话（`claude`、`codex`、`agy -i`）；Orca 不可用时记录具体回退原因并使用标准 `git worktree`。
+- **`orca`：** 显式要求托管 Orca worktree 和可见 Orca 终端。
+- **`git`：** 不使用 Orca，直接使用标准 `git worktree`。
+- **`headless`：** 在轨道 worktree 内以非交互方式调用提供商 CLI（`claude -p`、`codex exec`、`agy -p --mode auto --add-dir <state>`）。在独立 worktree 中运行无人值守的 headless 实现工作器时，传入 `--auto-approve` 显式开启工具自动批准；独立审查会话始终保持严格只读（Claude 使用 `--disallowedTools Edit Write`，通过 `todo-flow record-review --stdin` 提交 JSON 裁定）。
 
-使用 `todo-flow --state STATE answer DECISION_ID --text '批准额外尝试' --additional-worker-attempts 5` 恢复因预算停止的请求；必要时再启动 `todo-flow --state STATE run`。正整数增量会扩展现有总上限，不清除使用量，也不替换待处理工作。普通回答、`pause`/`resume` 或重复执行 `start`/`trackrun` 均不能授予额外尝试。预算批准请使用 CLI；其他决策仍可通过仪表盘正常回答。
+启动回执与清理保证参见[工作器上下文与终端启动器](OPERATIONS.zh-CN.md#worker-context-and-terminal-launchers)。
 
-### 本仓库基于必要性判断的验证
+### exact-HEAD 验证
 
-`scripts/verify_selected.py --plans /absolute/path/plans.json` 是项目验证器，
-只执行事先判断为必要的检查。协调者根据变更和已有证据作出判断，不按文件名自动推断必要性。
-计划文件包含 `version: 1` 和以 `git rev-parse HEAD^{tree}` 的值为键的 `plans` 对象。
-每个计划都需要说明范围和证据的 `reason`，以及非空的 `checks` 数组。
+在 `init --verify '[...]'`（可重复）中配置默认验证命令，或在每次运行时传入 `todo-flow verify TRACK_ID --cmd '[...]'`：
 
-必要的检查记录 `name`、`decision: "necessary"`、具体的 `reason`、
-说明已有证据为何不足的 `evidence_gap`，以及要执行的 `argv` 数组。
-省略的检查记录 `name`、`decision: "unnecessary"` 或 `"undetermined"` 和 `reason`，
-不会执行。计划缺失、候选发生变化或格式无效时，不执行任何检查。
-无法判断必要性时报告 `inconclusive`，不会回退为运行全部测试。
-不必要的检查保留为省略记录，不算测试通过。
-只需直接审阅的变更可以不选择任何可执行检查，但仍须记录原因。
-独立评审应同时审查检查的选择与省略理由。
+- 验证要求干净的 worktree 检出目录，并将退出状态、命令列表、日志以及精确的 Git `HEAD` 与 tree 摘要写入持久化回执。
+- 候选未变时自动复用匹配的通过回执，除非显式指定 `--force`。
+- 当直接人工审查已足够（例如仅修改文档）时，使用 `todo-flow verify TRACK_ID --skip-reason "Docs-only change reviewed directly"` 诚实记录省略原因，而非运行不必要测试或伪造通过。
 
-请在 `--verify-identity` 中声明计划文件和运行脚本，使判断变化能够使缓存失效。
-采用此策略时不要设置 `verify_preflight` 和 `verify_related`；
-否则这些命令会在选择器之外运行。已有状态需要在没有执行活动时迁移配置，而不是重新初始化。
-CI 策略单独管理。[JSON 示例见英文 README](README.md#necessity-based-verification-for-this-repository)。
+<a id="necessity-based-verification-for-this-repository"></a>
 
-### 运行可选的验证预检
+#### 本仓库基于必要性判断的验证
 
-对于新状态，在 `init` 命令中添加以下参数，可在原有 `--verify` 命令之前运行明确选择的低成本检查：
+在本仓库自身的本地工作流中，`scripts/verify_selected.py --plans /absolute/path/plans.json` 仅执行事先判定为必要的检查。协调者根据变更与现有证据作出判断，脚本绝不按文件名自动推断。计划文件使用 `version: 1` 及以 `git rev-parse HEAD^{tree}` 为键的 `plans` 对象，包含说明范围与证据的 `reason` 以及非空的 `checks` 数组：
 
-```sh
---verify-preflight '[["uv","run","ruff","check","src","tests"],["uv","run","ruff","format","--check","src","tests"]]'
+```json
+{
+  "name": "focused behavior check",
+  "decision": "necessary",
+  "reason": "The changed selector must not launch omitted commands",
+  "evidence_gap": "Source inspection alone does not demonstrate the launch boundary",
+  "argv": ["uv", "run", "--frozen", "python", "-m", "unittest", "discover", "-s", "tests", "-p", "test_verify_selected.py"]
+}
 ```
 
-这是参数，不是可独立运行的命令。请先安装示例工具，或把这些 argv 数组替换为项目中可用的检查。命令在候选工作空间中按顺序执行，不隐式调用 shell；使用验证器环境，并为每条命令应用 `--verify-timeout`。首次失败或超时会停止验证；取消会停止受监督的进程并阻止后续命令运行。全部预检通过后才运行原有完整验证器。仅预检成功绝不代表验证成功，也不赋予合入资格。
-
-省略该选项或使用 `[]` 会保留原有执行路径。验证记录包括每项已尝试检查的阶段、argv 和日志引用；明确的需求失败进入修复工作，无法判定的执行进入诊断。有序列表参与验证身份计算，因此改变它会使先前的成功失效。外部检查脚本和其他相关输入应按下文所述使用 `--verify-identity` 声明。不能通过 `init` 重新配置已有状态；下文的配置迁移限制同样适用。
-
-### 选择中间验证检查
-
-对于新状态，为 `init` 添加 `--verify-related '[["uv","run","python","-m","unittest","tests.test_calc"]]'`，并将示例替换为项目支持的检查。有序 argv 数组保存为 `verify_related`；不会自动进行影响分析。与预检一样，已有状态不能通过 `init` 重新配置。
-
-中间变更提案会在已配置的预检后运行这些相关检查。每条命令使用候选工作空间、捕获的验证器环境和验证超时，采用相同的取消与失败处理方式。部分验证成功仅提供反馈。工作进程的 `verify:true`、发布请求，或 review/land/complete 后续请求都需要运行未改变的完整 `verify` 命令。显式验证任务、恢复的提案和集成验证也需要完整验证。两种路径都先运行预检；相关检查不会替代已配置完整验证器的任何部分。
-
-省略 `verify_related` 或设为 `[]` 会保留每次变更后进行完整验证的行为。记录将验证范围和有序的相关检查策略绑定到验证身份；部分结果不能满足完整验证缓存查询或外部效果门禁。策略变化会使先前证据失效。未配置相关检查策略时，身份格式受支持且匹配的历史完整记录仍然有效；没有身份信息的记录仍需重新验证。外部相关检查脚本也应通过 `--verify-identity` 声明。不承诺实际耗时会加速：本地回归夹具比较两次中间变更和一个最终候选版本，将完整调用从三次减少为一次，同时仍能检测到最终缺陷。
-
-### 限制验证并发数
-
-对于新状态，为 `init` 添加 `--verify-concurrency 1`。可选配置 `verify_concurrency` 必须为正整数；省略时保留原有不限制验证准入的行为。不能通过 `init` 重新配置已有状态。
-
-使用同一 STATE 的驱动进程共享此上限，它独立于各驱动进程的 `--jobs`。每条主机验证命令预留一个槽位，包括预检、相关检查、最终验证，以及合并候选变更后的集成验证。命令的受监督进程组会一直占用槽位，直到确认可归属于该进程组的终止证据；这并不限制验证器可以创建的后代进程数量。工作进程、模型进程和其他项目状态不受此上限约束。
-
-命令按持久记录中的登记顺序等待，并在各阶段之间释放槽位。符合复用条件的缓存结果会在加入队列之前返回。`STATE/verification-capacity.json` 保留任务、尝试和执行 ID、阶段、工作空间、HEAD、等待原因及释放证据。等待期间会检查取消状态，并在执行前再次检查 claim、干净的 HEAD 和验证输入。验证超时从开始执行时计时，不包含排队时间。部分结果仍不能作为发布、审查、合入或完成的授权依据。
-
-驱动进程退出、PID 不存在或租约到期，都不能单独释放正在使用的槽位。必须由仍在运行的监督进程确认清理已完成。尚未派发执行就被中断的请求，只有在现有 claim 恢复流程完成执行隔离并封存其启动清单后，才会被回收。清理证据不确定或无法读取时，会继续保留槽位并记录原因；应核对所引用的进程证据，而不是删除队列。此功能需要本地文件系统锁，尚未验证分布式文件系统上的运行情况。该设置控制资源准入，不承诺加快验证速度。
-
-### 验证结果
-
-验证记录保留 `ok`，并增加 `outcome`（`passed`、`failed` 或 `inconclusive`）和 `reason`。只有 `passed` 与 `ok:true` 同时成立才可作为成功依据，且仍需满足原有范围、干净 HEAD、输入身份、进程和独立评审门禁。明确的未通过、取消、不完整证据或记录中未通过的检查，不能被 `ok:true` 覆盖。
-
-验证器可以在 **stdout 最后一行**报告结果，格式为 JSON 对象加上字面后缀 ` TODO_FLOW_RESULT_V1`：
-
-```text
-{"outcome":"failed","reason":"add(2, 3) returned 6; expected 5"} TODO_FLOW_RESULT_V1
-```
-
-整行必须不超过 4096 个 UTF-8 字节；`reason` 必须是非空字符串。此前可以输出普通日志。带标记的行格式错误时，结果为无法判定。验证器负责区分已检查的需求违反（`failed`）与环境或检查执行失败（`inconclusive`）；宿主不会从 `AssertionError`、安装诊断或其他异常文本推断这一区别。声明失败可伴随非零退出码，但不会因此让日志回执变得完整。声明通过仍需要零退出码、完整输出和确认的正常进程终止。超时和残留进程的优先级高于结果声明。
-
-兼容规则是明确的：未标记且退出码为零的命令，在所有现有门禁下保留原有成功行为。未标记的非零退出仍为 `ok:false`，现在归类为 `inconclusive`，因为仅凭退出码不能证明需求违反。历史布尔记录不会被改写：`ok:true` 只有在受支持的身份匹配且满足其他现有门禁时才有资格使用；`ok:false` 保持未通过，除非显式结果证明需求失败，否则显示并路由为无法判定。缺失或未知的结构化结果不能授予成功。
-
-显式 verify 任务与提案后验证都会把 `failed` 路由到需求修复，把 `inconclusive` 路由到对记录阶段、日志和环境的评估。诊断保留候选版本，在经过授权的恢复后请求验证相同 HEAD；恢复方式不明确时请求具体决策。这不授权自动安装依赖或凭推测修改产品。无法判定的集成验证会保留候选证据并请求恢复决策，而不是启动产品修复。未通过的结果绝不缓存为成功，因此环境恢复后无需产品提交也可重新验证。
-
-### 声明验证输入
-
-`0.0.5` 支持 `init --verify-identity`。对于**新状态**，向实际的 `init` 命令添加类似参数，并将示例路径替换为验证器使用的已有输入文件：
-
-```sh
---verify-identity '{"version":1,"files":["/absolute/verification/verify.py","/absolute/python/bin/python3","uv.lock"],"environment":["PATH","VERIFY_MODE"],"nonce":"baseline-1"}'
-```
-
-这是参数，不是独立命令。`version` 必须为 `1`；`files` 包含单个普通文件，不能是目录或 glob 模式。绝对路径标识外部输入；`uv.lock` 等相对路径按候选验证工作空间解析。请显式声明外部执行脚本及相关输入、配置文件。缺失或不可读取的输入会阻止接受缓存的成功。将执行脚本放在候选写入权限之外，固定其解释器和工具，并按锁定依赖的流程安装。仅有稳定路径或锁文件并不能证明已安装环境未改变。
-
-`environment` 列出变量名，不能写成 `NAME=value`。身份依据保存所选名称及摘要，不保存明文值；未设置与空值不同。验证器使用捕获的环境，并设置 `GIT_TERMINAL_PROMPT=0`。摘要不是密码保护措施，单独保存的执行脚本输出可能暴露它打印的值。不要把秘密放进 argv、输出或 nonce 标签中。
-
-不同的 `nonce` 会使先前身份依据失效。请使用不含秘密的标签：配置将其保存为文本，而身份依据保存其摘要。**现有配置不能通过 `Store.configure` 修改，也没有配置更新 CLI。** 请在初始化新状态时选择声明和 nonce。重复 `init` 不能轮换已有 nonce；不要通过编辑或删除权威状态绕过此限制。已有状态需要另行支持的配置迁移才能更改声明。有意改变已声明外部输入的内容，也会使其先前身份失效。
-
-缓存复用还要求相同的 HEAD、tree、命令、超时和干净的检出目录。没有身份信息的历史成功需要重新验证；未知身份版本会被拒绝。执行前后会观察文件内容、解析后的路径和元数据。这能检测一般变更，包括元数据改变的一般修改后恢复操作，但不会执行不可变快照，也不防御特权主体对元数据的操纵。未声明文件、传递依赖、环境变量和远程服务不会被推断。外部执行脚本示例见[本仓库自身的验证声明与运行限制](examples/self-hosting/README.md#declare-verification-inputs-with-a-supporting-engine)。
+省略的检查记录 `decision: "unnecessary"` 或 `"undetermined"` 以及 `name` 与 `reason`，不会执行。计划缺失、过时或格式无效时不执行任何检查；无法判断必要性时报告 `inconclusive`，不会回退为运行全量测试。独立审查会随变更一并审查这些取舍。
 
 <a id="for-agents"></a>
 
@@ -295,107 +281,91 @@ CI 策略单独管理。[JSON 示例见英文 README](README.md#necessity-based-
 
 阅读 **[AGENT_INSTALL.zh-CN.md](AGENT_INSTALL.zh-CN.md)**，执行请求范围内的安装和首次运行。复用现有配置与授权。**若未指定主要语言，请询问，并通过 `init --language en|ko|ja|zh-CN` 持久保存，用于新文档和报告。** 不要仅凭英文 README 推断语言。
 
-验收条件应能追溯到选定结果，或此变更影响的现有不变量。将可选功能和无关缺陷单独处理，并在工作与评审中遵守已记录的用户取舍。发现改进机会不代表获准将其加入当前轨道。
+验收条件应能追溯到选定结果，或此变更影响的现有不变量。将可选功能和无关缺陷单独处理，并在工作与审查中遵守已记录的用户取舍。发现改进机会不代表获准将其加入当前轨道。
 
-[智能体设置指南](AGENT_INSTALL.zh-CN.md)涵盖项目调查、认证、语言选择、技能安装、文档评审、执行和基于证据的交接。[技能目录](skills/)包含各任务的专用指令。
+[智能体设置指南](AGENT_INSTALL.zh-CN.md)涵盖项目调查、认证、语言选择、技能安装、文档审查、执行和基于证据的交接。[技能目录](skills/)包含各任务的专用指令。
 
 ## 各部分如何协作
 
 ```text
-你的选择 ── trackrun ── 有界、可替换的工作进程
-                              ↕
-                    项目文件：目标、工作、证据
-                              ↓
-                    验证 → 评审 → 经授权合入
-                              ↓
-                         分诊 → 完成
+你的选择 (picks / 仪表盘)
+        │
+        ▼
+   trackrun  ── 共享确定性评估器 (todo-flow next --track ID)
+        │
+        ├── 直接执行编码智能体 (claude / codex / agy)
+        │     在独立 Orca 或 Git worktree 中工作
+        │
+        ├── 持久化项目文件 (todo/: 计划、回执、审查、分诊)
+        │
+        └── verify → [open-pr] → 独立审查 ↔ fix-loop
+                → land → 原子分诊 → sync-local → cleanup → done
 
-仪表盘全程读取同一份项目状态。
+本地仪表盘全程读取同一份文件。
 ```
 
-一个安装好的引擎服务多个项目。每个项目都有自己的配置、文件、工作树、已安装技能，以及运行中的仪表盘和驱动进程。工作进程提出有用的后续工作；宿主验证所有权、证据和外部效果。没有固定的全局阶段顺序，也没有常驻的监督智能体。
+一份已安装的 CLI 可服务多个项目。每个项目拥有各自的 `todo/`（或 `--state`）目录、worktree、已安装技能和本地仪表盘。无需共享服务器、数据库守护进程或常驻监督 LLM。
 
 | 组件 | 支持情况 |
 |---|---|
-| 工作进程适配器 | Claude CLI 和 Codex CLI；用于集成、测试的可信命令适配器 |
-| 远程交付 | Git 远程；可选择通过 `gh` 使用 GitHub Issue / PR |
-| 项目状态 | HTML / Markdown / JSON 文件；SQLite 仅为可重建的查询缓存 |
-| 语言 | 英语、韩语、日语、简体中文的项目偏好、仪表盘界面和五份核心指南（README、安装、运维、更新、演示） |
-| 环境 | 本地 macOS 验证；CI 配置了 Linux 检查。当前 POSIX 进程与锁实现不支持 Windows。 |
+| 编码智能体 | Claude Code (`claude`)、Codex (`codex`)、Gemini Antigravity (`agy`) 及自定义 `--provider command` |
+| Worktree 与会话 | Orca 托管 worktree 与可见交互终端（优先）；任意环境均支持标准 `git worktree` 与 headless 回退 |
+| 交付 | 本地 Git 分支与合并；可选通过 `gh` 创建/合并 GitHub PR |
+| 项目状态 | 纯 HTML / Markdown / JSON 文件（`state_format: 2`），原子写入与 POSIX 文件锁；无需 SQLite 或 `ripgrep` |
+| 语言 | 英语、韩语、日语、简体中文的项目设置、仪表盘界面及全部五份核心指南 |
+| 环境 | 已在 macOS 与 Linux CI 验证；当前 POSIX 文件锁实现暂不支持 Windows |
 
 ## 更新
 
 ```sh
 todo-flow --version
 todo-flow --state /absolute/project/todo compatibility --target /absolute/project/.agents/skills
+todo-flow diagnose-versions --wheel /absolute/todo_flow-X.Y.Z-py3-none-any.whl
 ```
 
-要查看正在使用的引擎、PATH CLI、项目技能和运行中的仪表盘，请运行 `todo-flow --state STATE diagnose-versions --target PATH --dashboard http://127.0.0.1:8765`。添加 `--wheel FILE` 可了解该发行版是可应用（`applicable`）、受阻（`blocked`）、冲突（`conflict`）还是未知（`unknown`），以及接下来要运行哪些命令。该诊断为只读；参阅[版本诊断](UPDATES.zh-CN.md#1-检查并停止相关进程)。
+对于通过 `uv` tool 安装的环境，`todo-flow upgrade --wheel /absolute/new-release.whl --dry-run` 用于规划引擎升级；停止仪表盘与驱动后省略 `--dry-run` 应用更新。更新器会校验兼容性、备份工具环境，并在安装或验证失败时自动回滚。
 
-通过 uv tool 安装时，`todo-flow upgrade --wheel /absolute/new-release.whl --dry-run` 用于规划引擎更新；在所有驱动进程和仪表盘停止后，省略 `--dry-run` 应用更新。更新器检查已知项目格式、备份环境，并在安装或验证失败时恢复环境。请提供可信的更新版本 wheel；尚不提供自动查找发行版的功能。
+随后对每个项目运行 `todo-flow --state STATE update-skills --target PATH --dry-run` 检查技能变更，确认后省略 `--dry-run` 应用。本地编辑及别名/状态绑定均会被保留；冲突会在修改任何文件前停止。
 
-然后对每个项目使用 `todo-flow --state STATE update-skills --target PATH --dry-run`，去掉 `--dry-run` 后应用。保留本地修改及语言、状态绑定；有冲突的变更会在替换任何文件前停止。引擎更新和技能更新返回各自独立的回滚 ID。
-
-[更新、回滚与恢复指南](UPDATES.zh-CN.md)包括中断更新的恢复、旧技能接管、已测试边界和未来发行检查清单。
+发行版来源验证（`gh attestation verify`）、中断更新恢复和回滚命令见[更新、回滚与恢复指南](UPDATES.zh-CN.md)。（从 `0.1.x` 升级至 `2.0.0` 需要初始化新的 `state_format: 2` 目录，参见[从 `0.1.x` 迁移到 `2.0.0`](#migrating-from-01x-to-200)。）
 
 ## 常见问题
 
-**它会替代我的编程智能体吗？** 它使用你已认证的 Claude 或 Codex CLI 协调选定的工作。你保留自己的模型和项目配置。
+**它会替代我的编程智能体吗？** 不会。它使用你已认证的 `claude`、`codex` 或 `agy` CLI（或自定义命令）协调选定轨道。你继续使用自己的模型、订阅和项目配置。
 
-**数据在哪里？有共享数据库吗？** 每个项目拥有自己的 `todo/` 目录，或显式指定的 `--state` 目录。可以用 `rg` 检查。无需共享服务器或数据库服务。
+**数据在哪里？有共享数据库吗？** 每个项目拥有各自的 `todo/`（或 `--state`）目录，内含纯 HTML、Markdown 和 JSON 文件。无需共享服务器、SQLite 数据库或外部搜索守护进程。
 
-**会话或驱动进程停止后会怎样？** 对同一组文件重新运行 `todo-flow --state STATE run`。运行时会协调认领记录和已记录的外部效果。进程停止不会被报告为完成。
+**会话或驱动进程停止后会怎样？** 重新运行 `trackrun TRACK_ID` 或检查 `todo-flow next --track TRACK_ID`。由于 `next` 纯粹基于持久化文件和 Git 状态推导下一步，中断任务会干净续接，既不重复工作也不会误报完成。
 
-**会自动合并吗？** 默认只到评审。初始化的 `land` 终点配合 `allow_land` 才允许合入，之后还需分诊和完成检查。已有分支保护规则仍然适用。
+**会自动合并吗？** v2 默认目标是 `--endpoint done`，会在 exact-HEAD 验证与独立审查通过后执行合入、原子分诊、本地 `git pull --ff-only` 同步以及经验证的 worktree 清理。如需停在独立审查后，请传入 `--endpoint review`（或在 `init --endpoint review` 中设为默认）。已有 GitHub 分支保护规则仍然有效。
 
-**可以选择多少条轨道？** 向 `trackrun` 传入多个 ID。`--jobs` 限制该驱动进程的并发任务数，默认为 2；它不是选中轨道数，也不保证每条轨道有专属工作进程。没有单独按终端数量进行的准入限制，历史终端记录不会阻止新的工作进程。
+**可以同时并行运行多少条轨道？** 可按需向 `trackrun` 传入任意数量的轨道 ID。默认不设固定并发上限，直接并行执行所有选中的轨道；仅在需要限流时传入可选的 `--jobs N`，并在运行前通过 `todo-flow picks` 查看无冲突并行波次。
 
-**费用如何？** TODO Flow 使用 MIT 许可证。模型使用量和外部服务按你现有供应商账号及计费规则收费。并行工作可能增加模型使用量。
+**费用如何？** TODO Flow 采用 MIT 许可证。模型用量和 GitHub 操作按你现有账号与计费方式计算。并行运行多条轨道可能增加模型消耗。
 
-**可以只切换显示语言而不改变项目吗？** 可以。仪表盘会在当前浏览器中记住此项目的显示偏好。它不会翻译已有的人工或智能体撰写文档，也不会改变智能体配置的主要语言。
+**可以只切换仪表盘语言而不改动项目设置吗？** 可以。仪表盘语言切换仅在当前浏览器中按项目记住显示偏好，不会翻译已有轨道文档，也不会改变项目配置的智能体主语言。
 
-**需要 Jev 吗？** 不需要。todo 和 watchlist 技能推荐 Jev 作为调查、重叠需求和变更来源筛查的可选工具。没有它也会继续工作；TODO Flow 不捆绑或自动安装 Jev 集成。
+**必须安装 Orca 或 Jev 吗？** 都不必须。Orca 运行时会自动优先提供可见托管 worktree 终端，没有它也能通过标准 `git worktree` 随处运行。Jev 仅是 `todo` 和 `watchlist` 技能中的可选推荐工具，并非依赖项。
 
 <a id="current-scope"></a>
 
 ## 当前范围
 
-**0.1.1 的变化：** 区分新准备的合并与已完成的无修改提案，同时保留相同请求的重试行为。仅在已合入内容、父提交包含关系和可恢复提交引用均获确认时，回收被替代的自有集成检出。隔离测试运行时目录和子进程，避免中断的测试影响真实环境的更新检查。
+最新发行版：**[v2.0.1](https://github.com/JakeB-5/todo-flow/releases/tag/v2.0.1)**（完整 `2.0.x` 说明及历史 `0.0.1`–`0.1.2` 记录见 [CHANGELOG.md](CHANGELOG.md)）。
 
-**0.1.0 新增：** 仪表盘和核心指南支持英语、韩语、日语和简体中文，可切换明暗主题，并查看每次工作进程尝试的模型与推理强度。支持按角色配置工作进程路由，区分验证无法判定与实现失败，并让独立评审基于源证据。技能更新保留现有安装，交接回归测试确保前一次执行释放锁之前，后续工作不会取得该轨道。
-
-**0.0.9 新增：** 配置可选预检与中间验证检查，同时在交付边界保留完整验证和独立评审。将提供的机器证据绑定到其条件、候选版本和原始产物；将工作进程终止情况与提案有效性分开检查。显式请求上限保留尝试使用量，过期集成检出目录的清理仍保护所有权和用户修改。
-
-**0.0.8 新增：** 活动视图按轨道汇总当前工作，将长指令保留在任务详情中，并在语言切换时保留导航。相同的待处理义务共享一次执行，同时保留各父请求。工作进程可提出有界文本替换；验证输出保存为独立日志产物，支持按范围读取。
-
-**0.0.6 新增：** 原生工作进程复用现有 Codex 登录，不使用版本允许列表或凭据文件限制。终端数量和历史启动记录不再阻止新工作进程，延迟的查看器清理会保留已完成提案。仅发行变更的 CI 避免重复完整运行时测试套件。
-
-**0.0.5 新增：** 显式声明验证输入身份、持久化进程清理，以及原生 Orca/Codex 工作进程会话。参见[执行边界](OPERATIONS.zh-CN.md#review-landing-and-completion)。
-
-**0.0.3 新增：** 集成修复会把当前基准分支合并到候选检出目录，按路径提供冲突证据，并要求合入前重新验证和独立评审。修复中断和决策回答会保留已记录的合并。参见[修复行为](OPERATIONS.zh-CN.md#review-landing-and-completion)。
-
-**0.0.0.2 新增：** 工作进程按需读取项目文件，`trackrun` 优先通过 Orca、配置的终端启动器或 tmux 显示终端日志。没有可用终端时使用无界面执行；`--launcher headless` 可显式选择该模式。已发布的 `0.0.1` wheel 仍使用早期的快照、无界面实现。参见[工作进程执行](OPERATIONS.zh-CN.md#worker-context-and-terminal-launchers)。
-
-已完成轨道会自动清理一次性检出目录和未改变的工作进程终端，同时保留文档、日志、结果和 Git 分支。存在用户修改或所有权未确认的资源会保留，并记录原因。若需保留资源以供检查，使用 `--no-auto-cleanup`；参见[清理与重试](OPERATIONS.zh-CN.md#cleanup-migration-and-hooks)。
-
-最新发行版：**0.1.2**。已演练小项目完整循环、恢复和两到三条独立轨道并发；大型列表有独立的合成界面测试覆盖。
-
-- 每份项目状态对应一个仓库。尚未实现 Forgejo、子模块或协调多个仓库的合入。
-- 开发分支的工作进程使用只读工具探索检出目录并返回 JSON 提案。运行时应用变更、验证并发布。尚未实现浏览器工作流。
-- 不会把源码内容和完整证据注入提示；`main` 没有源码合计 150,000 字节的限制。工作进程自行选择读取的内容仍受供应商上下文限制。不支持文件删除和二进制编辑。
-- 工作进程默认没有时限。`init --worker-timeout SECONDS` 可选择设置时限；已有项目保留配置的限制（`worker_timeout: null` 表示禁用时限）。取消和驱动进程丢失后的清理仍然有效。驱动进程默认任务分配上限为 100；剩余请求保留到下一次运行。
-- 使用同一 STATE 的驱动进程共享可选的验证命令并发上限；工作进程槽位仍由各驱动进程单独管理。尚未验证分布式文件系统上的运行情况。
+- **已完成端到端实测：** 使用真实的 Gemini `agy` + Claude Code 混合并行轨道完成全链路实测（包括真实合并冲突恢复、跨提供商独立审查、原子分诊、经验证清理与真实 Chromium 仪表盘 QA），并通过单元测试、本地 Git 集成、仪表盘 i18n、翻译校验及隔离 `uv tool` 升级/回滚冒烟测试。
+- **每份状态对应单个仓库：** 一个状态目录管理一个 Git 仓库。尚未实现 Forgejo、子模块或跨多仓库协调合入。
+- **直接 worktree 执行与只读审查：** 实现工作器直接在独立轨道 worktree 中执行完整 Git 与文件操作；独立审查会话始终保持严格只读。
+- **受限审查循环：** 连续审查未通过会在 `max_review_rounds`（默认 `3`）处停止并升级为显式人工决策等待（`awaiting-decision`），避免无限循环。
+- **经验证的自动清理：** 已完成轨道在保留文档、回执、日志和 Git 历史的同时自动移除自有 worktree，并在 Git 与 Orca 清单中双重验证已清除。存在未合入用户改动的资源会记录原因并予以保留。参见[清理与恢复](OPERATIONS.zh-CN.md#cleanup-migration-and-hooks)。
+- **平台与状态格式：** 已在 macOS 与 Linux（POSIX 锁）验证；分布式文件系统与 Windows 尚未验证。旧 `0.1.x`（`state_format: 1`）目录会受显式保护以防静默覆盖，而非就地升级。
 
 ## 文档与贡献
 
 [更新与回滚](UPDATES.zh-CN.md) · [运维与恢复](OPERATIONS.zh-CN.md) · [演示与验收测试](DEMO.zh-CN.md) · [贡献指南](CONTRIBUTING.md) · [变更记录](CHANGELOG.md) · [智能体仓库规则](AGENTS.md) · [CI 配置](.github/workflows/ci.yml)
 
-请通过仓库 Issues 报告缺陷或提出改进，并附上可安全公开的最小复现。贡献和本地验证命令见 [CONTRIBUTING.md](CONTRIBUTING.md)。`docs/` 中的本地设计笔记被 Git 忽略，使用或构建项目不依赖它们。
+请通过仓库 Issues 报告缺陷或提出改进，并附上可安全公开的最小复现。贡献流程和本地验证命令见 [CONTRIBUTING.md](CONTRIBUTING.md)。`docs/` 中的本地设计笔记被 Git 忽略，使用或构建项目不依赖它们。
 
-如需复用已确认的反馈，请参阅[已确认反馈的复用指南](AGENTS.md#reusing-confirmed-feedback)：在现有规则旁保留来源、适用范围、可公开的反例和检查方法。实施者的提议不等于用户批准，记录规则也不能替代未满足的条件或 finding 的处置。
+如需复用已确认的反馈，请参阅[已确认反馈的复用指南](AGENTS.md#reusing-confirmed-feedback)：在现有规则旁保留来源、适用范围、可公开的反例和检查方法。实施者的提议不等于用户批准，记录规则也不能替代未满足的条件或发现项的处置。
 
 **[MIT 许可证](LICENSE)** · Copyright © 2026 TODO Flow contributors.
-
-原生 Orca 执行使用有明确所有权的托管检出目录和专用 Codex App Server 会话。可见的 Codex 客户端在轮次被接受后连接到准确的服务器、线程；只读提案通过服务器协议返回。显式选择的无界面执行仍保持无界面。Codex 版本和凭据存储方式不决定执行路线：适配器复用现有 Codex 登录并验证实际协议响应。现有 Git 检出目录以及缺少评审来源记录的情况，会保留明确报告的兼容路线。CLI 启动证据和仪表盘展示已记录的工作空间、会话、轮次和终端关联。包含合成协议、进程测试；不声称已进行外部模型验收测试。
-
-Claude 工作器也优先在自己的 Orca 工作树中使用真正的终端会话。交互式路径仅允许 Read/Glob/Grep 工具，为每次尝试分配新的会话 ID，并从对应会话记录中已完成的轮次收集提案；提案仍由宿主应用。无界面模式是显式选择或记录了启动前原因的回退路径，不是 Claude 的默认模式。启动后的初始化、身份验证或会话记录错误不会触发第二个工作器。记录与恢复方式请参阅[工作器执行](OPERATIONS.zh-CN.md#worker-context-and-terminal-launchers)。

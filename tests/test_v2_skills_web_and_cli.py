@@ -94,7 +94,11 @@ class TestV2SkillsWebAndCli(unittest.TestCase):
 
     def test_loopback_dashboard_endpoints_csrf_and_no_authoring(self):
         self.store.register(sample_doc("dash-1"))
-        dec = self.store.open_decision("dash-1", "Approve layout?")
+        blocked_doc = {**sample_doc("dash-2"), "dependencies": ["dash-1"]}
+        self.store.register(blocked_doc)
+        dec = self.store.open_decision(
+            "dash-1", "Approve layout?", options=["Use grid", "Keep list"]
+        )
         self.store.add_watch("Obs", "Reason", "Trigger", "Next", area=["ui"])
 
         # Capture the chosen ephemeral port from web.serve stdout
@@ -123,20 +127,35 @@ class TestV2SkillsWebAndCli(unittest.TestCase):
             base = f"http://127.0.0.1:{port}"
 
             overview = json.loads(urlopen(f"{base}/api/overview").read())
-            self.assertEqual(overview["counts"]["active"], 1)
+            self.assertEqual(overview["counts"]["active"], 2)
+            self.assertEqual(overview["counts"]["blocked"], 1)
             self.assertEqual(overview["counts"]["decisions"], 1)
             self.assertEqual(overview["counts"]["watch"], 1)
+            self.assertEqual(overview["project"]["provider"], "agy")
+            self.assertEqual(overview["project"]["launcher"], "git")
             token = overview["token"]
 
+            picks_resp = json.loads(urlopen(f"{base}/api/picks").read())
+            self.assertEqual([b["id"] for b in picks_resp["blocked"]], ["dash-2"])
+
             tracks = json.loads(urlopen(f"{base}/api/tracks").read())
-            self.assertEqual(tracks["items"][0]["id"], "dash-1")
-            self.assertEqual(tracks["items"][0]["delivery"]["phase"], "pending")
-            self.assertEqual(tracks["items"][0]["area"], "ui")
+            by_id = {row["id"]: row for row in tracks["items"]}
+            self.assertEqual(by_id["dash-1"]["delivery"]["phase"], "pending")
+            self.assertEqual(by_id["dash-1"]["area"], "ui")
+            self.assertFalse(by_id["dash-1"]["selectable"])  # open decision blocks selection
+            self.assertTrue(by_id["dash-2"]["blocked"])
+            self.assertEqual(by_id["dash-2"]["unmetDependencies"], ["dash-1"])
+            self.assertFalse(by_id["dash-2"]["selectable"])
+
+            blocked_only = json.loads(urlopen(f"{base}/api/tracks?control=blocked").read())
+            self.assertEqual([r["id"] for r in blocked_only["items"]], ["dash-2"])
 
             detail = json.loads(urlopen(f"{base}/api/tracks/dash-1").read())
             self.assertEqual(detail["documentView"]["url"], "/documents/dash-1/1/index.html")
             doc_html = urlopen(f"{base}{detail['documentView']['url']}").read().decode("utf-8")
             self.assertIn("Title dash-1", doc_html)
+            cleanup_ev = json.loads(urlopen(f"{base}/api/tracks/dash-1/evidence/cleanup").read())
+            self.assertEqual(cleanup_ev["kind"], "cleanup")
 
             task_detail = json.loads(urlopen(f"{base}/api/tasks/next-dash-1").read())
             self.assertEqual(task_detail["task"]["track"], "dash-1")
@@ -159,6 +178,14 @@ class TestV2SkillsWebAndCli(unittest.TestCase):
             )
             ans_resp = json.loads(urlopen(req_ans).read())
             self.assertEqual(ans_resp["answered"], dec["id"])
+
+            after_overview = json.loads(urlopen(f"{base}/api/overview").read())
+            self.assertEqual(after_overview["counts"]["ready"], 1)
+            self.assertEqual(after_overview["waves"][0]["tracks"], ["dash-1"])
+            after_tracks = json.loads(urlopen(f"{base}/api/tracks").read())
+            after_by_id = {row["id"]: row for row in after_tracks["items"]}
+            self.assertTrue(after_by_id["dash-1"]["selectable"])
+            self.assertEqual(after_by_id["dash-1"]["wave"], 1)
 
             # Authoring endpoints do not exist
             req_bad = Request(

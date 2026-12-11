@@ -303,16 +303,17 @@ def run_tracks(
     mode: str | None = None,
     launcher: str = "auto",
     endpoint: str | None = None,
-    jobs: int = 2,
+    jobs: int | None = None,
     dry_run: bool = False,
     auto_approve: bool = False,
     command_template: list[str] | None = None,
 ) -> dict:
-    """Execute explicitly selected tracks in parallel up to `jobs`, sharing next_action()."""
+    """Execute explicitly selected tracks in parallel (unlimited by default, or capped by `jobs`)."""
     if not track_ids:
         raise ValueError("Select at least one track ID to run")
-    if jobs < 1:
-        raise ValueError("--jobs must be >= 1")
+    if jobs is not None and jobs < 0:
+        raise ValueError("--jobs must be >= 0 (0 = unlimited)")
+    effective_jobs = len(track_ids) if not jobs else min(jobs, len(track_ids))
     for tid in track_ids:
         store.track(tid)
 
@@ -325,7 +326,8 @@ def run_tracks(
         "effort": effort,
         "launcher": launcher,
         "endpoint": endpoint or store.config().get("endpoint", "done"),
-        "jobs": jobs,
+        "jobs": jobs if jobs else None,
+        "maxWorkers": effective_jobs,
         "dryRun": dry_run,
         "status": "running",
         "started": time.time(),
@@ -340,7 +342,7 @@ def run_tracks(
                 store.update_track(tid, lastRun=run_id)
 
     results: dict[str, dict] = {}
-    with ThreadPoolExecutor(max_workers=min(jobs, len(track_ids))) as pool:
+    with ThreadPoolExecutor(max_workers=max(1, effective_jobs)) as pool:
         future_map = {
             pool.submit(
                 advance_track,

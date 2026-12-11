@@ -4,7 +4,7 @@
 
 [从这里开始](README.zh-CN.md#quick-start) · [代理安装](AGENT_INSTALL.zh-CN.md) · [更新](UPDATES.zh-CN.md) · [演示](DEMO.zh-CN.md)
 
-<!-- translation-source: OPERATIONS.md; source-sha256: 65d370e83e1c3697060c527341004cafc6c87ac88bc26ec8cb4c9ea41357a2d1; status: translated -->
+<!-- translation-source: OPERATIONS.md; source-sha256: 5e1e33948ce239df289496c622c3fc3826d464b5e2b51af829a6176f3e1b36b5; status: translated -->
 
 <a id="project-state-and-language"></a>
 
@@ -91,7 +91,7 @@ todo/
 - 使用 trackrun 执行具体 ID。不同轨道使用独立工作树。工作器根据持久化上下文选择范围有限且有用的下一项工作。
 - 活跃 TODO 使用没有分页按钮的连续列表。已完成轨道有独立、可搜索并支持增量加载的归档。
 
-`--jobs N` 限制一个驱动进程内的并发任务数（默认 2），而不是所选轨道数。`--max-tasks N` 限制一次运行中的任务分配数（默认 100）。达到上限后，待办工作仍保留在文件中。终端没有单独的数量上限：旧的 `terminal_concurrency`、`terminal_idle_limit` 和容量台账不再参与启动准入。清理只检查当前执行；旧的或未确认的 UI 标签页不会阻塞其他工作器。
+默认情况下，`trackrun` 不设固定并发上限（`--jobs 0`），直接并行执行所有选中的轨道 ID。仅在需要限制单次驱动并发轨道数时传入可选的 `--jobs N`（`N >= 1`）。终端没有单独的数量上限：旧的 `terminal_concurrency`、`terminal_idle_limit` 和容量台账不再参与启动准入。清理只检查当前执行；旧的或未确认的 UI 标签页不会阻塞其他工作器。
 
 ```sh
 # 可选：提交给已经运行的驱动进程。

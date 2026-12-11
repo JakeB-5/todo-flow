@@ -775,6 +775,81 @@ for (const [key, [ko, ja, zh]] of Object.entries(planningMessages)) {
   koreanMessages[key] = ko;
   additionalMessages[key] = [ja, zh];
 }
+// V2 workflow, wave planning, pipeline, and event labels: [Korean, Japanese, Simplified Chinese].
+const v2Messages = {
+  "Blocked": ["차단됨", "ブロック中", "已阻塞"],
+  "Endpoint": ["종료점", "終了点", "终点"],
+  "Project default": ["프로젝트 기본값", "プロジェクト既定", "项目默认值"],
+  "Parallel waves": ["병렬 웨이브", "並列ウェーブ", "并行波次"],
+  "Wave {wave}": ["웨이브 {wave}", "ウェーブ {wave}", "波次 {wave}"],
+  "Select wave": ["웨이브 선택", "ウェーブを選択", "选择此波次"],
+  "Shared area: {areas}": ["공유 영역: {areas}", "共有領域: {areas}", "共享领域：{areas}"],
+  "Waiting on: {deps}": ["선행 대기: {deps}", "依存待ち: {deps}", "等待前置：{deps}"],
+  "Waiting on dependencies": ["선행 트랙 대기", "依存トラック待ち", "等待前置轨道"],
+  "Omitted": ["생략(사유 기록)", "省略（理由記録済み）", "已省略（已记录原因）"],
+  "Prepare worktree": ["워크트리 준비", "ワークツリー準備", "准备工作树"],
+  "Implement": ["구현", "実装", "实现"],
+  "Open PR": ["PR 열기", "PR 作成", "创建 PR"],
+  "Fix loop": ["리뷰 수정 루프", "レビュー修正ループ", "审查修复循环"],
+  "Local sync": ["로컬 동기화", "ローカル同期", "本地同步"],
+  "Cleanup": ["정리", "クリーンアップ", "清理"],
+  "Worktree": ["워크트리", "ワークツリー", "工作树"],
+  "Copy command": ["명령 복사", "コマンドをコピー", "复制命令"],
+  "Cleanup receipt": ["정리 영수증", "クリーンアップ証跡", "清理回执"],
+  "Branch": ["브랜치", "ブランチ", "分支"],
+  "Review round": ["리뷰 라운드", "レビュー回数", "审查轮次"],
+  "Pipeline progress": ["V2 파이프라인 진행", "V2 パイプライン進捗", "V2 流水线进度"],
+  "Project initialized": ["프로젝트가 초기화됐습니다", "プロジェクトを初期化しました", "项目已初始化"],
+  "Track revised": ["트랙 문서가 개정됐습니다", "トラック文書を改訂しました", "轨道文档已修订"],
+  "Track control updated": ["트랙 제어 상태가 변경됐습니다", "トラック制御状態を更新しました", "轨道控制状态已更新"],
+  "Worktree prepared": ["워크트리가 준비됐습니다", "ワークツリーを準備しました", "工作树已就绪"],
+  "Worker launched": ["워커가 시작됐습니다", "ワーカーを起動しました", "工作器已启动"],
+  "Worker finished": ["워커 실행이 끝났습니다", "ワーカー実行が完了しました", "工作器运行结束"],
+  "Verification omitted": ["검증이 사유와 함께 생략됐습니다", "理由を記録して検証を省略しました", "已记录原因并省略验证"],
+  "Independent review recorded": ["독립 리뷰가 기록됐습니다", "独立レビューを記録しました", "已记录独立审查"],
+  "Track landed": ["트랙이 합입됐습니다", "トラックを取り込みました", "轨道已合入"],
+  "Local branch synced": ["로컬 기준 브랜치가 동기화됐습니다", "ローカル基準ブランチを同期しました", "本地基准分支已同步"],
+  "Worktree cleaned up": ["워크트리가 정리됐습니다", "ワークツリーをクリーンアップしました", "工作树已清理"],
+  "Worktree cleanup incomplete": ["워크트리 정리가 보류됐습니다", "ワークツリーのクリーンアップが未完了です", "工作树清理未完成"],
+  "Decision opened": ["결정 요청이 열렸습니다", "判断依頼が作成されました", "已发起决策请求"],
+  "Watch registered": ["Watch가 등록됐습니다", "Watch を登録しました", "已登记 Watch"],
+  "Watch disposed": ["Watch가 처리됐습니다", "Watch を処理しました", "已处理 Watch"],
+  "Track completed": ["트랙이 완료됐습니다", "トラックが完了しました", "轨道已完成"],
+  "Option selected. Review and click Record answer.": [
+    "선택지가 입력되었습니다. 내용을 확인한 뒤 답변 기록을 누르세요.",
+    "選択肢を入力しました。内容を確認して回答を記録してください。",
+    "已填入选项。确认内容后点击记录答复。"
+  ],
+  "Prepare an isolated worktree for this track.": [
+    "이 트랙을 위한 독립 워크트리를 준비합니다.",
+    "このトラック用の独立ワークツリーを準備します。",
+    "为此轨道准备独立工作树。"
+  ],
+  "Push the branch and open a pull request.": [
+    "브랜치를 푸시하고 Pull Request를 생성합니다.",
+    "ブランチをプッシュして Pull Request を作成します。",
+    "推送分支并创建 Pull Request。"
+  ],
+  "Address review findings and re-verify the candidate.": [
+    "리뷰 지적 사항을 수정하고 후보를 재검증합니다.",
+    "レビュー指摘を修正し、候補を再検証します。",
+    "修复审查发现的问题并重新验证候选版本。"
+  ],
+  "Fast-forward the local base branch with the landed commit.": [
+    "합입된 커밋으로 로컬 기준 브랜치를 fast-forward 동기화합니다.",
+    "取り込んだコミットでローカル基準ブランチを fast-forward 同期します。",
+    "使用已合入提交对本地基准分支执行快进同步。"
+  ],
+  "Remove the owned worktree and verify Git and Orca absence.": [
+    "소유 워크트리를 제거하고 Git 및 Orca에서의 부재를 확인합니다.",
+    "所有ワークツリーを削除し、Git と Orca の両方から不在を確認します。",
+    "移除自有工作树并验证在 Git 和 Orca 中均已清除。"
+  ]
+};
+for (const [key, [ko, ja, zh]] of Object.entries(v2Messages)) {
+  koreanMessages[key] = ko;
+  additionalMessages[key] = [ja, zh];
+}
 const catalogs = {
   en: {},
   ko: koreanMessages,

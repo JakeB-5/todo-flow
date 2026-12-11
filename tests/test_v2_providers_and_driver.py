@@ -223,21 +223,37 @@ subprocess.run(["git", "commit", "-m", "Implement track"], check=True, capture_o
         )
         self.store.register(make_doc("par-1"))
         self.store.register(make_doc("par-2"))
+        self.store.register(make_doc("par-3"))
 
         run = driver.run_tracks(
             self.store,
-            ["par-1", "par-2"],
+            ["par-1", "par-2", "par-3"],
             provider="command",
             launcher="git",
             endpoint="review",
-            jobs=2,
             command_template=[sys.executable, str(fake_worker)],
         )
-        self.assertEqual(run["tracks"], ["par-1", "par-2"])
-        for tid in ("par-1", "par-2"):
+        self.assertEqual(run["tracks"], ["par-1", "par-2", "par-3"])
+        self.assertIsNone(run["jobs"])
+        self.assertEqual(run["maxWorkers"], 3)
+        for tid in ("par-1", "par-2", "par-3"):
             nxt = state_machine.next_action(self.store, tid, endpoint="review")
             # Worker implemented + driver verified -> ready for fresh independent review!
             self.assertEqual(nxt["action"], "review")
+
+        capped = driver.run_tracks(
+            self.store,
+            ["par-1", "par-2", "par-3"],
+            provider="command",
+            launcher="git",
+            endpoint="review",
+            jobs=1,
+            dry_run=True,
+        )
+        self.assertEqual(capped["jobs"], 1)
+        self.assertEqual(capped["maxWorkers"], 1)
+        with self.assertRaises(ValueError):
+            driver.run_tracks(self.store, ["par-1"], jobs=-1, dry_run=True)
 
 
 if __name__ == "__main__":

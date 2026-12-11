@@ -4,7 +4,7 @@
 
 [はじめに](README.ja.md#quick-start) · [エージェントによるインストール](AGENT_INSTALL.ja.md) · [更新](UPDATES.ja.md) · [デモ](DEMO.ja.md)
 
-<!-- translation-source: OPERATIONS.md; source-sha256: 65d370e83e1c3697060c527341004cafc6c87ac88bc26ec8cb4c9ea41357a2d1; status: translated -->
+<!-- translation-source: OPERATIONS.md; source-sha256: 5e1e33948ce239df289496c622c3fc3826d464b5e2b51af829a6176f3e1b36b5; status: translated -->
 
 <a id="project-state-and-language"></a>
 
@@ -91,7 +91,7 @@ todo/
 - trackrun に具体的な ID を指定して実行します。トラックごとに別のワークツリーを使用します。ワーカーは永続化されたコンテキストから、範囲を限定した有用な次の作業を選びます。
 - 未完了の TODO はページ切り替えボタンのない連続リストを使用します。完了済みトラックには、追加読み込みに対応した検索可能な別のアーカイブがあります。
 
-`--jobs N` は 1 つのドライバー内の同時タスク数を制限します（既定値 2）。選択したトラック数の制限ではありません。`--max-tasks N` は 1 回の実行での割り当て数を制限します（既定値 100）。上限に達しても保留中の作業はファイルに残ります。ターミナル数に別の上限はありません。以前の `terminal_concurrency`、`terminal_idle_limit`、容量台帳は起動可否の判定に関与しなくなりました。クリーンアップは現在の実行だけを調べます。古い UI タブや未確認の UI タブが他のワーカーを妨げることはありません。
+既定では、`trackrun` は固定の同時実行上限（`--jobs 0`）を設けず選択したすべてのトラック ID を並列実行します。1 回のドライバー起動で同時トラック数を制限したい場合だけ、任意の `--jobs N`（`N >= 1`）を指定してください。ターミナル数に別の上限はありません。以前の `terminal_concurrency`、`terminal_idle_limit`、容量台帳は起動可否の判定に関与しなくなりました。クリーンアップは現在の実行だけを調べます。古い UI タブや未確認の UI タブが他のワーカーを妨げることはありません。
 
 ```sh
 # 任意: すでに稼働中のドライバーに送信します。

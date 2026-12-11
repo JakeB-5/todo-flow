@@ -4,7 +4,7 @@
 
 [시작하기](README.ko.md#quick-start) · [에이전트 설치](AGENT_INSTALL.ko.md) · [업데이트](UPDATES.ko.md) · [데모](DEMO.ko.md)
 
-<!-- translation-source: OPERATIONS.md; source-sha256: 65d370e83e1c3697060c527341004cafc6c87ac88bc26ec8cb4c9ea41357a2d1; status: translated -->
+<!-- translation-source: OPERATIONS.md; source-sha256: 5e1e33948ce239df289496c622c3fc3826d464b5e2b51af829a6176f3e1b36b5; status: translated -->
 
 <a id="project-state-and-language"></a>
 
@@ -91,7 +91,7 @@ todo/
 - trackrun으로 구체적인 ID를 실행합니다. 트랙마다 별도의 워크트리를 사용합니다. 워커는 지속적으로 저장된 맥락을 읽고 범위가 제한된 유용한 다음 작업을 선택합니다.
 - 활성 TODO는 페이지 버튼 없는 연속 목록을 사용합니다. 완료된 트랙은 점진적으로 불러오는 별도의 검색 가능한 보관 목록에 있습니다.
 
-`--jobs N`은 한 드라이버의 동시 작업 수를 제한하며 기본값은 2입니다. 선택한 트랙 수를 제한하지 않습니다. `--max-tasks N`은 한 실행에서 할당할 작업 수를 제한하며 기본값은 100입니다. 한도에 도달해도 대기 중인 작업은 파일에 남습니다. 터미널 수에는 별도의 제한이 없습니다. 이전의 `terminal_concurrency`, `terminal_idle_limit`과 용량 원장은 더 이상 실행 허용 여부에 관여하지 않습니다. 정리는 현재 실행만 검사하므로 오래되었거나 확인되지 않은 UI 탭이 다른 워커를 막지 않습니다.
+기본적으로 `trackrun`은 고정된 동시 실행 상한(`--jobs 0`) 없이 선택한 모든 트랙 ID를 병렬 실행합니다. 한 드라이버 실행에서 동시 트랙 수를 제한하고 싶을 때만 선택적으로 `--jobs N`(`N >= 1`)을 지정하세요. 터미널 수에는 별도의 제한이 없습니다. 이전의 `terminal_concurrency`, `terminal_idle_limit`과 용량 원장은 더 이상 실행 허용 여부에 관여하지 않습니다. 정리는 현재 실행만 검사하므로 오래되었거나 확인되지 않은 UI 탭이 다른 워커를 막지 않습니다.
 
 ```sh
 # 선택 사항: 이미 실행 중인 드라이버에 제출합니다.

@@ -8,33 +8,105 @@
 <a class="skip" href="#content"><span data-i18n="Skip to content">Skip to content</span></a>
 <div class="shell">
   <aside class="sidebar">
-    <a class="brand" href="#todos"><span class="brand-mark" aria-hidden="true">▥</span> TODO / FLOW</a>
-    <div class="project-block"><span class="small-label" data-i18n="Workspace">Workspace</span><strong id="project"><span data-i18n="Connecting to workspace">Connecting to workspace</span></strong><span id="projectMeta" class="subtle"></span></div>
-    <nav aria-label="Main navigation" data-i18n-aria-label="Main navigation">
+    <a class="brand" href="#todos"><span class="brand-mark" aria-hidden="true">▥</span><span class="brand-name">TODO FLOW</span><span class="brand-ver">v2</span></a>
+    <div class="project-block">
+      <span class="small-label" data-i18n="Workspace">Workspace</span>
+      <strong id="project"><span data-i18n="Connecting to workspace">Connecting to workspace</span></strong>
+      <span id="projectMeta" class="subtle"></span>
+      <div id="projectConfig" class="project-chips"></div>
+    </div>
+    <nav class="primary-nav" aria-label="Main navigation" data-i18n-aria-label="Main navigation">
       <a href="#todos" data-nav="todos"><span><i aria-hidden="true">▤</i> TODO</span><b id="navActive">—</b></a>
       <a href="#activity" data-nav="activity"><span><i aria-hidden="true">◉</i><span data-i18n="Activity">Activity</span></span><b id="navRunning">—</b></a>
       <a href="#watch" data-nav="watch"><span><i aria-hidden="true">◇</i> Watch</span><b id="navWatch">—</b></a>
     </nav>
-    <nav class="archive-nav" aria-label="Archive" data-i18n-aria-label="Archive"><a href="#completed" data-nav="completed"><span><i aria-hidden="true">✓</i><span data-i18n="Search completed work">Search completed work</span></span></a></nav>
-    <div class="agent-note"><span aria-hidden="true">↗</span><div><span data-i18n="Ask your agent to create or edit tracks">Ask your agent to create or edit tracks</span><small><span data-i18n="In your session, use the ">In your session, use the </span><code>todo</code><span data-i18n=" skill."> skill.</span></small></div></div>
+    <nav class="archive-nav" aria-label="Archive" data-i18n-aria-label="Archive">
+      <a href="#completed" data-nav="completed"><span><i aria-hidden="true">✓</i><span data-i18n="Search completed work">Search completed work</span></span></a>
+    </nav>
+    <div class="agent-note">
+      <span class="agent-icon" aria-hidden="true">↗</span>
+      <div>
+        <span data-i18n="Ask your agent to create or edit tracks">Ask your agent to create or edit tracks</span>
+        <small><span data-i18n="In your session, use the ">In your session, use the </span><code>todo</code><span data-i18n=" skill."> skill.</span></small>
+      </div>
+    </div>
   </aside>
   <main>
-    <header class="topbar"><div><span class="subtle"><span data-i18n="Project">Project</span></span><span class="slash">/</span><span id="breadcrumb">TODO</span></div><div class="connection"><label class="notify-toggle" title="Notify me in this browser when this project needs action" data-i18n-title="Notify me in this browser when this project needs action"><input type="checkbox" id="notify"><span data-i18n="Notifications">Notifications</span></label><select id="theme" aria-label="Dashboard theme" data-i18n-aria-label="Dashboard theme"><option value="light" data-i18n="Light theme">Light theme</option><option value="dark" data-i18n="Dark theme">Dark theme</option></select><select id="language" aria-label="Dashboard language" data-i18n-aria-label="Dashboard language"><option value="en">English</option><option value="ko">한국어</option><option value="ja">日本語</option><option value="zh-CN">简体中文</option></select><span class="status-dot" id="connectionDot"></span><span id="connection"><span data-i18n="Connecting">Connecting</span></span><span class="top-divider"></span><time id="observed"></time><button class="icon-button" id="refresh" aria-label="Refresh" data-i18n-aria-label="Refresh" title="Refresh" data-i18n-title="Refresh">↻</button></div></header>
+    <header class="topbar">
+      <div class="crumb"><span class="subtle"><span data-i18n="Project">Project</span></span><span class="slash">/</span><span id="breadcrumb">TODO</span></div>
+      <div class="connection">
+        <label class="notify-toggle" title="Notify me in this browser when this project needs action" data-i18n-title="Notify me in this browser when this project needs action"><input type="checkbox" id="notify"><span data-i18n="Notifications">Notifications</span></label>
+        <select id="theme" aria-label="Dashboard theme" data-i18n-aria-label="Dashboard theme"><option value="light" data-i18n="Light theme">Light theme</option><option value="dark" data-i18n="Dark theme">Dark theme</option></select>
+        <select id="language" aria-label="Dashboard language" data-i18n-aria-label="Dashboard language"><option value="en">English</option><option value="ko">한국어</option><option value="ja">日本語</option><option value="zh-CN">简体中文</option></select>
+        <span class="conn-pill"><span class="status-dot" id="connectionDot"></span><span id="connection"><span data-i18n="Connecting">Connecting</span></span></span>
+        <span class="top-divider"></span>
+        <time id="observed"></time>
+        <button class="icon-button" id="refresh" aria-label="Refresh" data-i18n-aria-label="Refresh" title="Refresh" data-i18n-title="Refresh">↻</button>
+      </div>
+    </header>
     <div class="content" id="content">
-      <div id="demoNotice" class="notice" hidden><span data-i18n="Sample data · not a live execution.">Sample data · not a live execution.</span></div>
+      <div id="demoNotice" class="notice demo-banner" hidden><span data-i18n="Sample data · not a live execution.">Sample data · not a live execution.</span></div>
       <div id="message" class="notice" role="status" hidden></div>
-      <div class="page-heading"><div><div id="eyebrow" class="eyebrow" data-i18n="Your next work">Your next work</div><h1 id="title"><span data-i18n="What will you work on?">What will you work on?</span></h1><p id="subtitle" class="subtitle"><span data-i18n="Choose tracks by their goals and current state.">Choose tracks by their goals and current state.</span></p></div><div id="headingAction" class="heading-action"></div></div>
+      <div class="page-heading">
+        <div>
+          <div id="eyebrow" class="eyebrow" data-i18n="Your next work">Your next work</div>
+          <h1 id="title"><span data-i18n="What will you work on?">What will you work on?</span></h1>
+          <p id="subtitle" class="subtitle"><span data-i18n="Choose tracks by their goals and current state.">Choose tracks by their goals and current state.</span></p>
+        </div>
+        <div id="headingAction" class="heading-action"></div>
+      </div>
       <section id="listView" aria-label="Track list" data-i18n-aria-label="Track list">
         <div class="overview" id="overview"></div>
-        <div class="toolbar"><div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" aria-label="Search tracks" data-i18n-aria-label="Search tracks" placeholder="Search by title, ID, goal or area" data-i18n-placeholder="Search by title, ID, goal or area"><kbd>/</kbd></div><select id="filter" aria-label="Filter track state" data-i18n-aria-label="Filter track state"><option value="all" data-i18n="All states">All states</option><option value="ready" data-i18n="Ready to select">Ready to select</option><option value="running" data-i18n="Active">Active</option><option value="waiting" data-i18n="Awaiting decision">Awaiting decision</option><option value="paused" data-i18n="Paused">Paused</option><option value="cancelled" data-i18n="Cancelled">Cancelled</option></select><select id="sort" aria-label="Sort tracks" data-i18n-aria-label="Sort tracks"><option value="updated" data-i18n="Recently updated">Recently updated</option><option value="oldest" data-i18n="Oldest first">Oldest first</option><option value="title" data-i18n="Title">Title</option></select></div>
+        <div class="wave-bar" id="waveBar" hidden></div>
+        <div class="toolbar">
+          <div class="search-wrap"><span aria-hidden="true">⌕</span><input id="search" type="search" aria-label="Search tracks" data-i18n-aria-label="Search tracks" placeholder="Search by title, ID, goal or area" data-i18n-placeholder="Search by title, ID, goal or area"><kbd>/</kbd></div>
+          <select id="filter" aria-label="Filter track state" data-i18n-aria-label="Filter track state"><option value="all" data-i18n="All states">All states</option><option value="ready" data-i18n="Ready to select">Ready to select</option><option value="running" data-i18n="Active">Active</option><option value="waiting" data-i18n="Awaiting decision">Awaiting decision</option><option value="blocked" data-i18n="Blocked">Blocked</option><option value="paused" data-i18n="Paused">Paused</option><option value="cancelled" data-i18n="Cancelled">Cancelled</option></select>
+          <select id="sort" aria-label="Sort tracks" data-i18n-aria-label="Sort tracks"><option value="updated" data-i18n="Recently updated">Recently updated</option><option value="oldest" data-i18n="Oldest first">Oldest first</option><option value="title" data-i18n="Title">Title</option></select>
+        </div>
         <div class="list-caption"><span id="listLabel"><span data-i18n="Active tracks">Active tracks</span></span><span id="resultCount" aria-live="polite"></span></div>
         <div class="table-shell" id="tableShell" aria-busy="false"><table id="trackTable"><thead id="columns"></thead><tbody id="rows"></tbody></table><div id="empty" class="empty" hidden></div></div>
         <div id="archiveMore" class="archive-more" hidden><span id="range" class="subtle"></span><button id="moreTracks"><span data-i18n="Load older records">Load older records</span></button></div>
-        <div class="selection" id="selection"><div><strong id="selectionCount"><span data-i18n="Select tracks">Select tracks</span></strong><span id="selectionHint"><span data-i18n="Run trackrun in your session after selecting tracks.">Run trackrun in your session after selecting tracks.</span></span></div><div class="selection-actions"><button class="text-button" id="clearSelection"><span data-i18n="Clear selection">Clear selection</span></button><button class="primary" id="start" disabled><span data-i18n="Copy trackrun command ">Copy trackrun command </span><span aria-hidden="true">→</span></button></div></div>
+        <div class="selection" id="selection" hidden>
+          <div class="selection-summary">
+            <strong id="selectionCount"><span data-i18n="Select tracks">Select tracks</span></strong>
+            <span id="selectionHint"><span data-i18n="Run trackrun in your session after selecting tracks.">Run trackrun in your session after selecting tracks.</span></span>
+            <code id="commandPreview" class="command-preview"></code>
+          </div>
+          <div class="selection-builder">
+            <label class="cmd-opt"><span data-i18n="Provider">Provider</span><select id="cmdProvider" aria-label="Provider" data-i18n-aria-label="Provider"><option value="" data-i18n="Project default">Project default</option><option value="auto">auto</option><option value="claude">claude</option><option value="codex">codex</option><option value="agy">agy</option></select></label>
+            <label class="cmd-opt"><span data-i18n="Endpoint">Endpoint</span><select id="cmdEndpoint" aria-label="Endpoint" data-i18n-aria-label="Endpoint"><option value="" data-i18n="Project default">Project default</option><option value="done">done</option><option value="review">review</option><option value="land">land</option></select></label>
+          </div>
+          <div class="selection-actions">
+            <button class="text-button" id="clearSelection"><span data-i18n="Clear selection">Clear selection</span></button>
+            <button class="primary" id="start" disabled><span data-i18n="Copy trackrun command ">Copy trackrun command </span><span aria-hidden="true">→</span></button>
+          </div>
+        </div>
         <div id="decisionHint" class="quiet-notice" hidden></div>
       </section>
       <section id="trackView" hidden aria-label="Track details" data-i18n-aria-label="Track details"></section>
-      <section id="activityView" hidden aria-label="Activity" data-i18n-aria-label="Activity"><div class="workspace-grid"><div><div class="section-heading"><h2><span data-i18n="Current work">Current work</span></h2><span class="subtle" id="activityTotal"></span></div><p id="activityWarning" class="notice" role="status" hidden data-i18n="Connection lost; execution needs checking.">Connection lost; execution needs checking.</p><div id="work"></div><div id="activityPages" class="pagination"></div><div id="activityTasks" hidden></div><details class="panel timeline"><summary><span data-i18n="Recent activity">Recent activity</span></summary><div id="events"></div><button id="moreEvents" class="text-button" hidden><span data-i18n="Load older activity ↓">Load older activity ↓</span></button></details></div><aside class="inspector"><div id="decisions"></div><div id="decisionPages" class="pagination" hidden></div><div id="taskInspector" tabindex="-1" hidden><div class="panel"><div class="eyebrow" data-i18n="Work context">Work context</div><h2><span data-i18n="Explore work context">Explore work context</span></h2><p class="subtle"><span data-i18n="Select a task to see its owner, claim, latest attempt and result.">Select a task to see its owner, claim, latest attempt and result.</span></p></div></div></aside></div></section>
+      <section id="activityView" hidden aria-label="Activity" data-i18n-aria-label="Activity">
+        <div class="workspace-grid">
+          <div>
+            <div class="section-heading"><h2><span data-i18n="Current work">Current work</span></h2><span class="subtle" id="activityTotal"></span></div>
+            <p id="activityWarning" class="notice" role="status" hidden data-i18n="Connection lost; execution needs checking.">Connection lost; execution needs checking.</p>
+            <div id="work"></div>
+            <div id="activityPages" class="pagination"></div>
+            <div id="activityTasks" hidden></div>
+            <details class="panel timeline" open>
+              <summary><span data-i18n="Recent activity">Recent activity</span></summary>
+              <div id="events"></div>
+              <button id="moreEvents" class="text-button" hidden><span data-i18n="Load older activity ↓">Load older activity ↓</span></button>
+            </details>
+          </div>
+          <aside class="inspector">
+            <div id="decisions"></div>
+            <div id="decisionPages" class="pagination" hidden></div>
+            <div id="taskInspector" tabindex="-1" hidden>
+              <div class="panel"><div class="eyebrow" data-i18n="Work context">Work context</div><h2><span data-i18n="Explore work context">Explore work context</span></h2><p class="subtle"><span data-i18n="Select a task to see its owner, claim, latest attempt and result.">Select a task to see its owner, claim, latest attempt and result.</span></p></div>
+            </div>
+          </aside>
+        </div>
+      </section>
       <section id="watchView" hidden aria-label="Watch list" data-i18n-aria-label="Watch list"></section>
     </div>
   </main>

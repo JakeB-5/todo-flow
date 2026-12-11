@@ -19,10 +19,10 @@ Read `project.json` beside this skill and `STATE/config.json` for the state dire
 Parallel driver (no coordinator LLM overhead):
 
 ```sh
-trackrun ID1 ID2 [--provider auto|claude|codex|agy] [--model M] [--effort E] [--jobs 2] [--launcher auto|orca|git|headless] [--endpoint review|land|done]
+trackrun ID1 ID2 [--provider auto|claude|codex|agy] [--model M] [--effort E] [--jobs N] [--launcher auto|orca|git|headless] [--endpoint review|land|done]
 ```
 
-Use `--dry-run` first to inspect each track's current `next` action without launching workers.
+By default, all selected track IDs run in parallel with no fixed concurrency cap; pass `--jobs N` only when you want to cap simultaneous tracks. Use `--dry-run` first to inspect each track's current `next` action without launching workers.
 
 Inspect live progress anytime:
 

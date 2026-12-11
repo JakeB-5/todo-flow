@@ -8,7 +8,7 @@ import re
 try:
     VERSION = version("todo-flow")
 except PackageNotFoundError:
-    VERSION = "2.0.0"
+    VERSION = "2.0.1"
 
 CONTRACTS = json.loads(Path(__file__).with_name("release.json").read_text(encoding="utf-8"))
 STATE_FORMAT = 2

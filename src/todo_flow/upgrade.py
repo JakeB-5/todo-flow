@@ -20,7 +20,7 @@ except ImportError:  # pragma: no cover
 try:
     from .release import VERSION, release_number
 except ImportError:  # Standalone recovery execution outside installed package
-    VERSION = "2.0.0"
+    VERSION = "2.0.1"
 
     def release_number(value: str) -> tuple[int, int, int]:
         return tuple(int(part) for part in value.split("."))

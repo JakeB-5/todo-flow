@@ -64,7 +64,12 @@ def _add_trackrun_args(parser: argparse.ArgumentParser) -> None:
         default=None,
         help="Target completion boundary",
     )
-    parser.add_argument("--jobs", type=int, default=2, help="Max parallel tracks (default: 2)")
+    parser.add_argument(
+        "--jobs",
+        type=int,
+        default=0,
+        help="Optional max parallel tracks (0 = unlimited, default: 0)",
+    )
     parser.add_argument(
         "--dry-run", action="store_true", help="Inspect next actions without launching"
     )
